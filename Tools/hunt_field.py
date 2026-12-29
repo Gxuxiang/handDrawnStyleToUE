@@ -21,5 +21,9 @@ if stone is None:
     stone.set_editor_property('tags',['ButterflyTrail'])
 stone.static_mesh_component.set_static_mesh(mesh)
 stone.static_mesh_component.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+for actor in actors.get_all_level_actors():
+    if actor.get_actor_label()=='Apricot sun':
+        actor.get_component_by_class(u.DirectionalLightComponent).set_editor_property('forward_shading_priority',1)
+        u.log('MEOW sun priority set')
 assert stage.save_current_level()
 u.log('MEOW obstacles staged')

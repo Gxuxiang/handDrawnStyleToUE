@@ -11,7 +11,7 @@ def afternoon(sun,sky,post,paper=None):
     light.set_mobility(u.ComponentMobility.MOVABLE)
     light.set_intensity(4.32)
     light.set_light_color(u.LinearColor(1,.818,.559,1))
-    setp(light,light_source_angle=6.2,dynamic_shadow_distance_movable_light=6000,
+    setp(light,forward_shading_priority=1,light_source_angle=6.2,dynamic_shadow_distance_movable_light=6000,
          dynamic_shadow_cascades=4,shadow_bias=.45)
     fill=sky.get_component_by_class(u.DirectionalLightComponent)
     fill.set_mobility(u.ComponentMobility.MOVABLE)

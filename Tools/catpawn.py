@@ -7,7 +7,8 @@ from pawn import u, E, B, F, MPC, event_graph as courier
 import tabby, hunt
 BASE='/Game/Trail'
 PATH=BASE+'/BP_Kitten'
-TARGETS=[(-55,-685),(245,-1640),(-225,-2680),(-245,-1080),(-232,1320),(245,2650)]
+# Butterfly anchors, including the flight height above the valley floor.
+TARGETS=[(-45,-685,60),(32,-1250,170),(125,-2620,270),(-120,-1640,380),(32,1600,488),(38,3010,596)]
 
 def animation():
     lines=[]
@@ -20,10 +21,11 @@ def animation():
                   '(bind breathe (`KismetMathLibrary.Sin` (* t 3.4)))',
                   '(bind flap (* 54.0 (`KismetMathLibrary.Sin` (* t 27.0))))',
                   '(bind hidden (or done (> (`self.SparkTime`) 0.82)))',
-                  '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (+ 54.0 (* 113.0 panic) (* 16.0 (`KismetMathLibrary.Sin` (* t 4.0)))) hidden))',
+                  '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (`self.FlyZ`) hidden))',
                   '(bind flash (> (`self.SparkTime`) 0.32))'])
-    move('MeadowCamera','-2200.0','0.0','(- 1450.0 (.z pos))')
-    move('Heading','0.0','0.0','bob')
+    lines.append('(bind linger (> (`self.ShotLeft`) 0.43))')
+    move('MeadowCamera','-2200.0','0.0','(- (+ 1450.0 (`self.CameraFloor`)) (.z pos))')
+    move('Heading','0.0','0.0','(* 3.0 (`KismetMathLibrary.Abs` step))')
     move('CatHead','(* -7.0 leap)','0.0','(* 1.6 breathe)')
     turn('CatHead','(* 3.0 breathe)')
     move('CatTail','41.0','0.0','42.0')
@@ -32,11 +34,11 @@ def animation():
         sign='1.0' if i%2 else '-1.0'
         reach='-19.0' if i<2 else '14.0'
         move('CatPaw'+paw,f'(+ (* {sign} 10.0 step) (* {reach} leap))','0.0',f'(+ (* 7.0 (`KismetMathLibrary.FMax` 0.0 (* {sign} step))) (* 5.0 leap))')
-    move('Flutter','(`self.FlyX`)','(`self.FlyY`)','flutterZ','World')
+    move('Flutter','(`KismetMathLibrary.SelectFloat` flareX (`self.FlyX`) linger)','(`KismetMathLibrary.SelectFloat` flareY (`self.FlyY`) linger)','(`KismetMathLibrary.SelectFloat` flareZ flutterZ linger)','World')
     turn('WingL','flap')
     turn('WingR','(- flap)')
-    move('CatLanding','endX','endY','(`KismetMathLibrary.SelectFloat` endZ -1700.0 aiming)','World')
-    move('Halo','(`KismetMathLibrary.SelectFloat` (`self.BurstX`) (`self.FlyX`) flash)','(`KismetMathLibrary.SelectFloat` (`self.BurstY`) (`self.FlyY`) flash)','(`KismetMathLibrary.SelectFloat` (- 218.0 (* 115.0 (`self.SparkTime`))) flutterZ flash)','World')
+    move('CatLanding','(`KismetMathLibrary.SelectFloat` endX (`self.FlyX`) aiming)','(`KismetMathLibrary.SelectFloat` endY (`self.FlyY`) aiming)','(`KismetMathLibrary.SelectFloat` endZ (`KismetMathLibrary.SelectFloat` 5.0 -1700.0 (and elevated (== hidden false))) aiming)','World')
+    move('Halo','(`KismetMathLibrary.SelectFloat` flareX (`self.FlyX`) flash)','(`KismetMathLibrary.SelectFloat` flareY (`self.FlyY`) flash)','(`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.SelectFloat` flareZ (+ (`self.BurstZ`) 130.0 (* -115.0 (`self.SparkTime`))) cinematic) flutterZ flash)','World')
     turn('Halo',yaw='(* 95.0 t)')
     move('WindBlades','530.0','2460.0','242.0','World')
     turn('WindBlades','(* t 27.0)')
@@ -47,11 +49,13 @@ def animation():
 def event_graph():
     old=courier()
     s=old[:old.index('(event `self.ReceiveBeginPlay`')]+Path(__file__).with_name('Chase.dsl').read_text(encoding='utf-8-sig')
-    for axis,key in enumerate(('X','Y')):
+    for axis,key in enumerate(('X','Y','Z')):
         value=str(float(TARGETS[-1][axis]))
         for i in reversed(range(len(TARGETS)-1)):
             value=f'(`KismetMathLibrary.SelectFloat` {float(TARGETS[i][axis])} {value} (< (`self.TagCount`) {i}.5))'
         s=s.replace('@TARGET'+key+'@',value)
+    s=s.replace('@SURFACE@',hunt.surface('endX','endY'))
+    s=s.replace('@ROUTEX@',hunt.path_axis(0)).replace('@ROUTEY@',hunt.path_axis(1))
     s=s.replace('@HINT@',hunt.hints()).replace('@SOLVE@',hunt.solve()).replace('@KEYS@',hunt.keyboard()).replace('@LEAPCHECK@',hunt.keyboard(True))
     return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
             .replace('@ANIMATION@',animation()).replace('@MPC@',MPC)

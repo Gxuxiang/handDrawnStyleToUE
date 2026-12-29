@@ -11,6 +11,11 @@ if not lib.does_asset_exist(path):
     setp(m,vector_parameters=[setp(u.CollectionVectorParameter(),parameter_name=k,default_value=u.LinearColor(0,0,0,0)) for k in ['Progress','Guide']])
     save(m)
 m=lib.load_asset(path)
+params=list(m.get_editor_property('vector_parameters'))
+if not any(str(c.get_editor_property('parameter_name'))=='Trajectory' for c in params):
+    params.append(setp(u.CollectionVectorParameter(),parameter_name='Trajectory',default_value=u.LinearColor(0,0,0,0)))
+    setp(m,vector_parameters=params)
+    save(m)
 def tex(name,ui=False):
     path=dest+'/Textures/'+name
     if not lib.does_asset_exist(path) or '-ArtUpdate' in u.SystemLibrary.get_command_line():
@@ -27,7 +32,8 @@ def hud(node):
     return dict(Badges=node('TextureObject',-1100,840,texture=tex('T_TrailUI',True),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR),
              Progress=node('CollectionParameter',-1100,1040,collection=m,parameter_name='Progress'),
              Guide=node('CollectionParameter',-1100,1220,collection=m,parameter_name='Guide'),
-             Clock=node('Time',-1100,1350))
+             Arc=node('CollectionParameter',-1100,1390,collection=m,parameter_name='Trajectory'),
+             Clock=node('Time',-1100,1540))
 def stamp(pos,src,sz):
     return """
     {
@@ -67,19 +73,30 @@ if(Guide.z>.5){
             col=lerp(col,hue,(1.-smoothstep(7.,8.,edge))*step(bar.x,270.*charge-135.));
             float tick=abs(abs(bar.x)-45.);
             col=lerp(col,ink,step(tick,1.3)*step(abs(bar.y),7.));
-            // Dotted bearing in projected ground space. The world mesh marks the endpoint.
-            float2 aim=float2(Guide.y,-Guide.x*.536)*1.08108;
-            float2 relative=px-float2(800,502);
+            // Project the exact world curve used by hunt.solve. Arc = camera offset, rise, lift.
+            float2 relative=px-float2(800.,499.3-.9128*Arc.x);
+            float2 travel=float2(Guide.y,-Guide.x*.536)*1.08108;
+            float2 aim=travel-float2(0.,.9128*Arc.y);
             float cursor=length((relative-aim)*float2(1.,1.86));
-            col=lerp(col,ink,.80*(1.-smoothstep(9.,12.,cursor)));
-            col=lerp(col,hue,1.-smoothstep(5.,7.,cursor));
-            float2 unitAim=normalize(aim+.0001);
-            float along=dot(relative,unitAim);
-            float side=dot(relative,float2(unitAim.y,-unitAim.x));
-            float bead=length(float2(frac((along-Clock*21.)/19.)-.5,side/19.))*19.;
-            float trail=step(64.,along)*step(along,length(aim)-37.);
-            col=lerp(col,ink,trail*(1.-smoothstep(3.,4.,bead)));
-            col=lerp(col,hue,trail*(1.-smoothstep(1.7,2.5,bead)));
+            float3 arcInk=hint==14.?float3(1.,.25,.19):hint==15.?float3(.38,1.,.79):float3(1.,.48,.29);
+            if(abs(relative.x-aim.x*.5)<abs(aim.x)*.5+10.){
+                float dist=99.;
+                float count=clamp(round((length(aim)+Arc.z*1.25)/34.),7.,24.);
+                [loop] for(int k=0;k<int(count);k++){
+                    float2 u=(float(k)+float2(.18,.71))/count;
+                    float2 h=.9128*(4.*Arc.z*u*(1.-u)+Arc.y*u*u);
+                    float2 a=travel*u.x-float2(0.,h.x);
+                    float2 b=travel*u.y-float2(0.,h.y);
+                    float2 ab=b-a;
+                    float2 q=relative-a;
+                    dist=min(dist,length(q-ab*saturate(dot(q,ab)/max(.001,dot(ab,ab)))));
+                }
+                float fade=smoothstep(26.,60.,length(relative))*smoothstep(10.,24.,cursor);
+                col=lerp(col,float3(.28,.125,.1),.78*fade*(1.-smoothstep(2.5,3.8,dist)));
+                col=lerp(col,arcInk,fade*(1.-smoothstep(1.3,2.4,dist)));
+            }
+            col=lerp(col,ink,.88*(1.-smoothstep(10.,13.,cursor)));
+            col=lerp(col,arcInk,1.-smoothstep(6.,8.,cursor));
         }
         if(hint==6.){
             [unroll] for(int k=0;k<4;++k){
@@ -89,7 +106,7 @@ if(Guide.z>.5){
                 col=lerp(col,float3(1.,.84,.26),1.-smoothstep(3.8,4.8,star));
             }
         }
-        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7.)){
+        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7. || hint>=11.)){
             float2 aim=normalize(float2(Guide.y,-Guide.x*.536)+.000001);
             float2 r=px-float2(800,454)-aim*(117.+5.*sin(5.*Clock));
             float2 ar=float2(dot(r,aim),dot(r,float2(-aim.y,aim.x)));
