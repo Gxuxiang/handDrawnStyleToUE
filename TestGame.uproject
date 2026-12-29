@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Bramblebrook | A painted riverside post office",
+    "Plugins": [
+        {"Name":"Fab","Enabled":false},
+        {"Name":"GeometryScripting","Enabled":true},
+        {"Name":"BlueprintToolsets","Enabled":true,"TargetAllowList":["Editor"]},
+        {"Name":"PythonScriptPlugin","Enabled":true,"TargetAllowList":["Editor"]},
+        {"Name":"EditorScriptingUtilities","Enabled":true,"TargetAllowList":["Editor"]}
+    ]
+}

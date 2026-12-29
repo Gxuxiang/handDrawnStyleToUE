@@ -1,0 +1,10 @@
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+.vs/
+*.sln
+*.suo
+**/__pycache__/
+UE5-MeadowStudy.zip
+*.pyc

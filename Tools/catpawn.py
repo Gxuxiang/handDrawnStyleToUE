@@ -1,0 +1,136 @@
+"""Generate the playable kitten and its animated components with UE 5.9."""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from pawn import u, E, B, F, MPC, event_graph as courier
+
+BASE='/Game/Trail'
+PATH=BASE+'/BP_Kitten'
+TARGETS=[(-55,-685),(245,-1640),(-225,-2680),(-245,-1080),(-232,1320),(245,2650)]
+
+def animation():
+    lines=[]
+    def move(name,x,y,z,space='Relative'):
+        lines.append(f'(`SceneComponent.K2_Set{space}Location` (`self.{name}`) (`KismetMathLibrary.MakeVector` {x} {y} {z}) false false)')
+    def turn(name,roll='0.0',pitch='0.0',yaw='0.0'):
+        lines.append(f'(`SceneComponent.K2_SetRelativeRotation` (`self.{name}`) (`KismetMathLibrary.MakeRotator` {roll} {pitch} {yaw}) false false)')
+    lines.extend(['(bind step (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.Sin` (* t 19.0)) 0.0 moving))',
+                  '(bind bob (+ (* 85.0 leap) (* 3.0 (`KismetMathLibrary.Abs` step))))',
+                  '(bind breathe (`KismetMathLibrary.Sin` (* t 3.4)))',
+                  '(bind flap (* 54.0 (`KismetMathLibrary.Sin` (* t 27.0))))',
+                  '(bind hidden (or done (> (`self.SparkTime`) 0.82)))',
+                  '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (+ 81.0 (* 16.0 (`KismetMathLibrary.Sin` (* t 4.0)))) hidden))',
+                  '(bind flash (> (`self.SparkTime`) 0.32))'])
+    move('MeadowCamera','-2200.0','0.0','(- 1450.0 (.z pos))')
+    move('Heading','0.0','0.0','bob')
+    move('CatHead','(* -7.0 leap)','0.0','(* 1.6 breathe)')
+    turn('CatHead','(* 3.0 breathe)')
+    move('CatTail','41.0','0.0','42.0')
+    turn('CatTail','0.0','(+ (* 8.0 breathe) (* -23.0 leap))','(* 18.0 (`KismetMathLibrary.Sin` (* t 4.5)))')
+    for i,paw in enumerate(('FL','FR','BR','BL')):
+        sign='1.0' if i%2 else '-1.0'
+        reach='-19.0' if i<2 else '14.0'
+        move('CatPaw'+paw,f'(+ (* {sign} 10.0 step) (* {reach} leap))','0.0',f'(+ (* 7.0 (`KismetMathLibrary.FMax` 0.0 (* {sign} step))) (* 5.0 leap))')
+    move('Flutter','(`self.FlyX`)','(`self.FlyY`)','flutterZ','World')
+    turn('WingL','flap')
+    turn('WingR','(- flap)')
+    move('CatLanding','(`self.FlyX`)','(`self.FlyY`)','(`KismetMathLibrary.SelectFloat` -1700.0 4.0 (or hidden (> distance 211.0)))','World')
+    move('Halo','(`KismetMathLibrary.SelectFloat` (`self.BurstX`) (`self.FlyX`) flash)','(`KismetMathLibrary.SelectFloat` (`self.BurstY`) (`self.FlyY`) flash)','(`KismetMathLibrary.SelectFloat` (- 218.0 (* 115.0 (`self.SparkTime`))) flutterZ flash)','World')
+    turn('Halo',yaw='(* 95.0 t)')
+    move('WindBlades','530.0','2460.0','242.0','World')
+    turn('WindBlades','(* t 27.0)')
+    for name,off in [('LeftBoot','-16.0'),('RightBoot','16.0')]:
+        lines.append(f'(`KismetMaterialLibrary.SetVectorParameterValue` "@MPC@" "{name}" (`KismetMathLibrary.MakeColor` (.x pos) (+ (.y pos) {off}) (- 1.0 leap) 1.0))')
+    return '\n  '.join(lines)
+
+def event_graph():
+    old=courier()
+    s=old[:old.index('(event `self.ReceiveBeginPlay`')]+Path(__file__).with_name('Chase.dsl').read_text(encoding='utf-8-sig')
+    for axis,key in enumerate(('X','Y')):
+        value=str(float(TARGETS[-1][axis]))
+        for i in reversed(range(len(TARGETS)-1)):
+            value=f'(`KismetMathLibrary.SelectFloat` {float(TARGETS[i][axis])} {value} (< (`self.TagCount`) {i}.5))'
+        s=s.replace('@TARGET'+key+'@',value)
+    return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
+            .replace('@ANIMATION@',animation()).replace('@MPC@',MPC)
+            .replace('@CHASE@',BASE+'/Materials/MPC_Chase.MPC_Chase'))
+
+
+def build():
+    if E.does_asset_exist(PATH):
+        bp = u.load_asset(PATH)
+    else:
+        factory = u.BlueprintFactory()
+        factory.set_editor_property('parent_class', u.Pawn)
+        bp = u.AssetToolsHelpers.get_asset_tools().create_asset('BP_Kitten', BASE, u.Blueprint, factory)
+        for typ,names in [('double','TagCount Airtime SparkTime LastMiss RunTime FlyX FlyY LeapX LeapY BurstX BurstY'),('bool','TryPounce RestartTrail TestRun ClockStarted ScoredLeap')]:
+            for name in names.split():
+                assert B.add_member_variable(bp,name,B.get_basic_type_by_name(typ)), name
+    ss = u.get_engine_subsystem(u.SubobjectDataSubsystem)
+    handles = ss.k2_gather_subobject_data_for_blueprint(bp)
+    named = {str(F.get_variable_name(F.get_data(h))): h for h in handles}
+    root = next((h for h in handles if F.is_root_component(F.get_data(h))), handles[0])
+    u.log('KITTEN components ' + str(named.keys()))
+
+    def component(name, cls, parent):
+        if name not in named:
+            params = u.AddNewSubobjectParams(parent_handle=parent, new_class=cls, blueprint_context=bp)
+            handle, reason = ss.add_new_subobject(params)
+            if not F.is_handle_valid(handle):
+                raise RuntimeError(f'{name} {reason}')
+            if not ss.rename_subobject(handle, name):
+                raise RuntimeError('Cannot name subobject ' + name)
+            named[name] = handle
+        data = F.get_data(named[name])
+        obj = F.get_object_for_blueprint(data, bp)
+        u.log(f'KITTEN {name} {obj}')
+        return obj
+
+    component('Heading', u.SceneComponent, root)
+    camera = component('MeadowCamera', u.CameraComponent, root)
+    camera.set_editor_properties(dict(
+        relative_location=u.Vector(-2200,0,1450), relative_rotation=u.Rotator(pitch=-32.4,yaw=0,roll=0),
+        projection_mode=u.CameraProjectionMode.ORTHOGRAPHIC, ortho_width=1480,
+        auto_calculate_ortho_planes=False, update_ortho_planes=False,
+        ortho_near_clip_plane=5, ortho_far_clip_plane=6800,
+        use_pawn_control_rotation=False, absolute_rotation=True, auto_activate=True,
+        constrain_aspect_ratio=True, aspect_ratio=16.0/9))
+    component('Flutter',u.SceneComponent,root)
+    for name in 'CatBody CatPawFL CatPawFR CatPawBL CatPawBR CatHead CatTail Butterfly WingL WingR CatLanding Halo WindBlades'.split():
+        parent = root if name in ('CatLanding','Halo','WindBlades') else named['Heading' if name.startswith('Cat') else 'Flutter']
+        mesh = component(name, u.StaticMeshComponent, parent)
+        if name in ('Halo','CatLanding'):mesh.set_editor_property('cast_shadow',False)
+        if name=='CatTail':mesh.set_editor_property('relative_location',u.Vector(41,0,42))
+        if name=='WindBlades':mesh.set_editor_property('relative_location',u.Vector(530,2915,242))
+        mesh.set_mobility(u.ComponentMobility.MOVABLE)
+        mesh.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+        path = BASE + '/Meshes/SM_' + name
+        if E.does_asset_exist(path):
+            mesh.set_static_mesh(u.load_asset(path))
+    B.compile_blueprint(bp)
+    tool = u.get_default_object(u.BlueprintDslToolset)
+    result = tool.call_method('Write', (bp.get_path_name(), event_graph(),'EventGraph'))
+    u.log('MEOW written '+str(result)[:70])
+    B.compile_blueprint(bp)
+    cls = B.generated_class(bp)
+    cdo = u.get_default_object(cls)
+    cdo.set_editor_property('auto_possess_player', u.AutoReceiveInput.PLAYER0)
+    if not E.save_loaded_asset(bp,False):
+        raise RuntimeError('Kitten save failed')
+    for h in ss.k2_gather_subobject_data_for_blueprint(bp):
+        data = F.get_data(h)
+        if F.is_component(data):
+            obj = F.get_object_for_blueprint(data, bp)
+            parent_name = F.get_variable_name(F.get_data(F.get_parent_handle(data)))
+            u.log('KITTEN hierarchy %s parent=%s' % (F.get_variable_name(data),parent_name))
+            if isinstance(obj,u.CameraComponent):
+                u.log('KITTEN lens %s %s %s' % (obj.relative_location,obj.relative_rotation,obj.ortho_width))
+                u.log('KITTEN clipping auto=%s update=%s near=%s far=%s' % (obj.auto_calculate_ortho_planes,obj.update_ortho_planes,obj.ortho_near_clip_plane,obj.ortho_far_clip_plane))
+            if isinstance(obj,u.StaticMeshComponent):
+                u.log('KITTEN mesh %s' % obj.static_mesh)
+    u.log('KITTEN SAVED '+str(cls))
+    return cls
+
+
+if __name__ == '__main__':
+    build()
