@@ -16,10 +16,16 @@ if not any(str(c.get_editor_property('parameter_name'))=='Trajectory' for c in p
     params.append(setp(u.CollectionVectorParameter(),parameter_name='Trajectory',default_value=u.LinearColor(0,0,0,0)))
     setp(m,vector_parameters=params)
     save(m)
-def tex(name,ui=False):
+scalars=list(m.get_editor_property('scalar_parameters'))
+if not any(str(c.get_editor_property('parameter_name'))=='StampTime' for c in scalars):
+    scalars.append(setp(u.CollectionScalarParameter(),parameter_name='StampTime',default_value=1.))
+    setp(m,scalar_parameters=scalars)
+    save(m)
+
+def tex(name,ui=False,source='art'):
     path=dest+'/Textures/'+name
     if not lib.does_asset_exist(path) or '-ArtUpdate' in u.SystemLibrary.get_command_line():
-        task=setp(u.AssetImportTask(),filename=str(p.root/'Tools/art'/(name+'.png')),
+        task=setp(u.AssetImportTask(),filename=str(p.root/'Tools'/source/(name+'.png')),
                   destination_path=dest+'/Textures',automated=True,save=True,replace_existing=True)
         tools.import_asset_tasks([task])
     a=lib.load_asset(path)
@@ -33,52 +39,80 @@ def hud(node):
              Progress=node('CollectionParameter',-1100,1040,collection=m,parameter_name='Progress'),
              Guide=node('CollectionParameter',-1100,1220,collection=m,parameter_name='Guide'),
              Arc=node('CollectionParameter',-1100,1390,collection=m,parameter_name='Trajectory'),
-             Clock=node('Time',-1100,1540))
+             Clock=node('Time',-1100,1540),
+             StampTime=node('CollectionParameter',-1100,1720,collection=m,parameter_name='StampTime'),
+             FlutterSheet=node('TextureObject',-1100,1910,texture=tex('T_JournalFlutter',True,'rive'),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR),
+             StampSheet=node('TextureObject',-1100,2150,texture=tex('T_JournalStamp',True,'rive'),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR))
 def stamp(pos,src,sz):
     return """
     {
         float2 q=px-float2("""+pos+""");
         if(all(q>=0.) && all(q<float2("""+sz+"""))){
-            float4 ui=Texture2DSampleLevel(Badges,BadgesSampler,(float2("""+src+""")+q)/1024.,0.);
+            float4 ui=Texture2DSampleLevel(Badges,BadgesSampler,(float2("""+src+""")+max(q,.25))/1024.,0.);
             col=lerp(col,pow(abs(ui.rgb),1./2.2),ui.a);
         }
     }
 """
+def rive_sheet(name,center,diameter,frame):
+    # Transparent 8×8 frame sheets sampled from the two Rive timelines.
+    return """
+    {
+        float2 uvRive=(px-float2("""+center+"""))/("""+str(diameter)+""") + .5;
+        if(all(uvRive>=0.) && all(uvRive<1.)){
+            float picture="""+frame+""";
+            float2 cell=float2(fmod(picture,8.),floor(picture/8.));
+            float2 sheetUV=(cell+clamp(uvRive,.004,.996))*.125;
+            float4 art=Texture2DSampleLevel("""+name+""","""+name+"""Sampler,sheetUV,0.);
+            col=lerp(col,pow(abs(art.rgb),1./2.2),art.a);
+        }
+    }
+"""
+
 ui="""
 if(Guide.z>.5){
     float2 px=v*float2(1600,900);
     float points=clamp(round(Progress.x),0.,6.);
     float secs=clamp(floor(Progress.y),0.,999.);
-    float hint=round(Progress.z);
-    if(points>=6.) col*=.6;
-"""+stamp('32,29','0,points*87.','317,86')+stamp('1334,29','709,5','238,69')+"""
+    float hint=clamp(round(Progress.z),0.,21.);
+    float pawY=499.3-.9128*Arc.x;
+    bool victory=points>=6.;
+    if(victory){
+        col*=float3(.54,.48,.43);
+"""+stamp('622,219','666,120','356,462')+"""
+    }else{
+"""+stamp('19,11','0,0','360,118')+stamp('1334,14','365,0','246,98')+"""
+"""+stamp('252,31','620.+30.*points,0','30,42')+"""
+        if(px.x>=117. && px.x<117.+36.*points){
+            float wingIndex=floor((px.x-117.)/36.);
+"""+stamp('117.+36.*wingIndex,73','630.+36.*wingIndex,60','36,32')+"""
+        }
+    }
+    if(victory){
+"""+rive_sheet('FlutterSheet','800,349',116,'floor(frac(Clock*.5)*64.)')+"""
+    }else{
+"""+rive_sheet('FlutterSheet','84,75',74,'floor(frac(Clock*.5)*64.)')+"""
+    }
+    if(points>.5){
+"""+rive_sheet('StampSheet','victory?896.:267.,victory?293.:52.','victory?78.:56.','floor(saturate(StampTime)*63.)')+"""
+    }
     [unroll] for(int digit=0;digit<3;digit++){
         float n=fmod(floor(secs/pow(10.,2.-digit)),10.);
-"""+stamp('1420.+27.*digit,37','1.+n*33.,907.','32,48')+"""
+"""+stamp('(victory?772.:1446.)+22.*digit,victory?508.:39.','620.+n*30.,0','30,42')+"""
     }
-    if(points>=6.){
-"""+stamp('541,321','0,630','523,262')+"""
-    }else{
-"""+stamp('300,803','0,951','1000,68')+stamp('628,34','hint<5.?329.:677.,hint<5.?70.*hint:80.+70.*(hint-5.)','345,69')+"""
+    if(!victory){
+"""+stamp('288,807','0,940','1024,84')+stamp('635,19','330.*floor(hint/11.),120.+74.*fmod(hint,11.)','330,74')+"""
         // Guide.z is 0 for portrait, 1 for play and 2..3 during wind-up.
         if(Guide.z>=2.){
             float charge=saturate(Guide.z-2.);
-            float3 ink=float3(.085,.213,.216);
-            float3 hue=lerp(float3(.48,.94,.82),float3(1.,.79,.29),charge);
-            float2 bar=px-float2(800,766);
-            float2 capsule=float2(max(abs(bar.x)-128.,0.),bar.y);
-            float edge=length(capsule);
-            col=lerp(col,ink,1.-smoothstep(13.,15.,edge));
-            col=lerp(col,float3(.99,.88,.65),1.-smoothstep(.5,1.5,abs(edge-11.)));
-            col=lerp(col,hue,(1.-smoothstep(7.,8.,edge))*step(bar.x,270.*charge-135.));
-            float tick=abs(abs(bar.x)-45.);
-            col=lerp(col,ink,step(tick,1.3)*step(abs(bar.y),7.));
+            float3 ink=float3(.23,.18,.11);
+            float thumb=705.+238.*charge;
+"""+stamp('623,747','666,px.x<=thumb?668.:600.','354,64')+stamp('thumb-16.,761','666,738','32,32')+"""
             // Project the exact world curve used by hunt.solve. Arc = camera offset, rise, lift.
-            float2 relative=px-float2(800.,499.3-.9128*Arc.x);
+            float2 relative=px-float2(800.,pawY);
             float2 travel=float2(Guide.y,-Guide.x*.536)*1.08108;
             float2 aim=travel-float2(0.,.9128*Arc.y);
             float cursor=length((relative-aim)*float2(1.,1.86));
-            float3 arcInk=hint==14.?float3(1.,.25,.19):hint==15.?float3(.38,1.,.79):float3(1.,.48,.29);
+            float3 arcInk=(hint==14. || hint==21.)?float3(1.,.25,.19):hint==15.?float3(.38,1.,.79):float3(1.,.62,.29);
             if(abs(relative.x-aim.x*.5)<abs(aim.x)*.5+10.){
                 float dist=99.;
                 float count=clamp(round((length(aim)+Arc.z*1.25)/34.),7.,24.);
@@ -101,18 +135,20 @@ if(Guide.z>.5){
         if(hint==6.){
             [unroll] for(int k=0;k<4;++k){
                 float angle=Clock*5.+1.5707963*k;
-                float2 halo=px-float2(800.+50.*cos(angle),352.+12.*sin(angle));
+                float2 halo=px-float2(800.+50.*cos(angle),pawY-147.+12.*sin(angle));
                 float star=pow(abs(halo.x),.60)+pow(abs(halo.y),.60);
                 col=lerp(col,float3(1.,.84,.26),1.-smoothstep(3.8,4.8,star));
             }
         }
-        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7. || hint>=11.)){
+        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7. ||
+           (hint>=11. && hint<=13.) || (hint>=16. && hint<=20.))){
             float2 aim=normalize(float2(Guide.y,-Guide.x*.536)+.000001);
-            float2 r=px-float2(800,454)-aim*(117.+5.*sin(5.*Clock));
-            float2 ar=float2(dot(r,aim),dot(r,float2(-aim.y,aim.x)));
-            float sd=max(abs(ar.x+abs(ar.y)*.82)-5.,abs(ar.y)-14.);
-            col=lerp(col,float3(.102,.213,.216),1.-smoothstep(2.,3.,sd));
-            col=lerp(col,float3(1.,.84,.34),1.-smoothstep(-1.,0.,sd));
+            float2 r=px-float2(800,pawY-45.)-aim*(117.+5.*sin(5.*Clock));
+            float2 ar=float2(dot(r,aim),dot(r,float2(-aim.y,aim.x)))+float2(30,25);
+            if(all(ar>=0.) && all(ar<float2(60,50))){
+                float4 paperArrow=Texture2DSampleLevel(Badges,BadgesSampler,(float2(720,744)+ar)/1024.,0.);
+                col=lerp(col,pow(abs(paperArrow.rgb),1./2.2),paperArrow.a);
+            }
         }
     }
 }

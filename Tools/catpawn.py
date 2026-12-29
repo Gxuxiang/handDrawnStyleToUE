@@ -8,7 +8,7 @@ import tabby, hunt
 BASE='/Game/Trail'
 PATH=BASE+'/BP_Kitten'
 # Butterfly anchors, including the flight height above the valley floor.
-TARGETS=[(-45,-685,60),(32,-1250,170),(125,-2620,270),(-120,-1640,380),(32,1600,488),(38,3010,596)]
+TARGETS=[(-45,-685,60),(32,-1180,170),(-302,-1720,267),(192,-2585,311),(345,-645,462),(266,681,545)]
 
 def animation():
     lines=[]
@@ -37,7 +37,10 @@ def animation():
     move('Flutter','(`KismetMathLibrary.SelectFloat` flareX (`self.FlyX`) linger)','(`KismetMathLibrary.SelectFloat` flareY (`self.FlyY`) linger)','(`KismetMathLibrary.SelectFloat` flareZ flutterZ linger)','World')
     turn('WingL','flap')
     turn('WingR','(- flap)')
-    move('CatLanding','(`KismetMathLibrary.SelectFloat` endX (`self.FlyX`) aiming)','(`KismetMathLibrary.SelectFloat` endY (`self.FlyY`) aiming)','(`KismetMathLibrary.SelectFloat` endZ (`KismetMathLibrary.SelectFloat` 5.0 -1700.0 (and elevated (== hidden false))) aiming)','World')
+    lines.append('(bind landmark (and climb (and (== narrow false) (== hidden false))))')
+    move('CatLanding','(`KismetMathLibrary.SelectFloat` endX (`self.RouteX`) aiming)',
+         '(`KismetMathLibrary.SelectFloat` endY (`self.RouteY`) aiming)',
+         '(`KismetMathLibrary.SelectFloat` endZ (`KismetMathLibrary.SelectFloat` (+ 6.0 (`self.StepZ`)) (`KismetMathLibrary.SelectFloat` 5.0 -1700.0 (and (and elevated (== advanced false)) (== hidden false))) landmark) aiming)','World')
     move('Halo','(`KismetMathLibrary.SelectFloat` flareX (`self.FlyX`) flash)','(`KismetMathLibrary.SelectFloat` flareY (`self.FlyY`) flash)','(`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.SelectFloat` flareZ (+ (`self.BurstZ`) 130.0 (* -115.0 (`self.SparkTime`))) cinematic) flutterZ flash)','World')
     turn('Halo',yaw='(* 95.0 t)')
     move('WindBlades','530.0','2460.0','242.0','World')
@@ -55,7 +58,8 @@ def event_graph():
             value=f'(`KismetMathLibrary.SelectFloat` {float(TARGETS[i][axis])} {value} (< (`self.TagCount`) {i}.5))'
         s=s.replace('@TARGET'+key+'@',value)
     s=s.replace('@SURFACE@',hunt.surface('endX','endY'))
-    s=s.replace('@ROUTEX@',hunt.path_axis(0)).replace('@ROUTEY@',hunt.path_axis(1))
+    s=s.replace('@ROOFKEYS@',hunt.keyboard(roof=True))
+    s=s.replace('@ROUTE@',hunt.route())
     s=s.replace('@HINT@',hunt.hints()).replace('@SOLVE@',hunt.solve()).replace('@KEYS@',hunt.keyboard()).replace('@LEAPCHECK@',hunt.keyboard(True))
     return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
             .replace('@ANIMATION@',animation()).replace('@MPC@',MPC)

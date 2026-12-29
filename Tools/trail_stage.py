@@ -21,7 +21,7 @@ if lib.does_asset_exist(map_path):
     for ob in actors.get_all_level_actors():
         if ob.actor_has_tag('ButterflyTrail'):actors.destroy_actor(ob)
 else:assert stage.new_level(map_path,False)
-for asset in lib.list_assets('/Game/Trail/Meshes')+[base+'/Meshes/SM_'+name for name in ('Posthouse','PostSign','Belfry','Bridge')]:
+for asset in lib.list_assets('/Game/Trail/Meshes')+[base+'/Meshes/SM_'+name for name in ('Posthouse','PostSign','Belfry','Bridge','Fence')]:
     mesh=lib.load_asset(asset)
     name=mesh.get_name()[3:]
     if name.startswith(('Cat','Wing','Halo','Butterfly','WindBlades')):continue
