@@ -33,18 +33,15 @@ for i in range(7):
     label(24,y+21,'扑 蝶 小 径',17,light,'lm')
     label(284,y+21,str(i)+' / 6',20,gold,'rm')
     for k in range(6):mark(41+k*46,y+49,.87,k<i)
-for i,msg in enumerate(['顺着箭头寻找蝴蝶','靠近了，按空格扑蝶','扑到了！下一只在前面','这次没扑到，再试一次','过木桥，到溪流对岸']):
-    x,y=333,4+i*70
-    panel(x,y,336,56,gold if i in (1,2) else mint)
+for i,msg in enumerate(['顺着箭头寻找蝴蝶','轻按空格，伸爪拍蝶','扑到了！继续追下一只','扑空了，等蝴蝶飞低','从木桥过河','方向键瞄准，松开飞扑','撞晕了，稍等一下','惊飞了！放慢脚步','轻步靠近，或蓄力飞扑','飞扑中','伸爪！']):
+    x,y=(333,4+i*70) if i<5 else (681,84+(i-5)*70)
+    panel(x,y,336,56,'#ff9363' if i in (6,7) else gold if i in (1,2,5) else mint)
     mark(x+32,y+28,.81,True)
     label(x+185,y+26,msg,20,light)
-panel(333,375,520,58,mint)
-key(355,389,82,'WASD')
-label(471,403,'移动',17,light)
-key(511,389,76,'空格')
-label(621,403,'扑蝶',17,light)
-key(667,389,38,'R')
-label(769,403,'重新开始',17,light)
+panel(6,954,984,57,mint)
+for x,w,k,l in [(27,79,'WASD','走动'),(167,73,'Shift','跑步'),(300,68,'Ctrl','潜行'),(430,87,'空格','轻按拍蝶 · 按住蓄力，松开飞扑'),(796,45,'R','重开'),(893,38,'C','近景')]:
+    key(x,967,w,k)
+    label(x+w+9,981,l,16,light,'lm')
 panel(4,634,510,244,gold)
 for i in range(6):mark(129+i*51,680,1.04,True)
 label(259,744,'六只蝴蝶都找到了！',34,light)

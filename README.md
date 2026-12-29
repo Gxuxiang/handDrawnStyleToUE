@@ -1,35 +1,97 @@
 # 风铃溪 · 扑蝶小径
 
-在 UE 5.9 的手绘草地上，操控一只系着蓝领巾的小橘猫，从钟楼沿着花径跑到野餐地，再穿过邮局旁的木桥，追到风车下。沿途有 6 只蓝蝴蝶。
+在 UE 5.9 的手绘草地上，操控一只橘白小猫，从钟楼沿着花径跑到野餐地，再穿过邮局旁的木桥，追到风车下。沿途有 6 只蓝蝴蝶。
 
-[手绘流程详解](HandPainted-UE5.md) · [小猫扑蝶](Preview/Pounce.png) · [通关画面](Preview/Win.png) · [溪畔邮局微风实录](Preview/Breeze.mp4)
+> **首次运行请先[配置猫咪资产](#首次配置猫咪资产)。** 第三方包需自行获取，仓库中仅包含本项目制作的蓝图、材质、场景、工具和实机预览。
 
-![扑蝶小径的 UE 实机截图](Preview/Trail.png)
+[手绘流程详解](HandPainted-UE5.md) · [近景风动实录](Preview/TabbyBreeze.mp4) · [蓄力与拍蝶实录](Preview/Hunt.mp4) · [瞄准](Preview/HuntCharge.png) · [眩晕](Preview/HuntStun.png) · [原版通关画面](Preview/Win.png) · [溪畔邮局微风实录](Preview/Breeze.mp4)
+
+![蓄力瞄准](Preview/HuntCharge.png)
+
+## 首次配置猫咪资产
+
+**默认扑蝶关卡依赖第三方资产包 Stylized Fantasy Creatures Bundle。仓库不含这个包，请在第一次打开工程前完成导入。** 仓库已提供玩家蓝图、动画蓝图、手绘绒毛材质和游戏关卡。只想看不依赖猫咪的邮差场景，可以直接运行 [PlayDemo.cmd](PlayDemo.cmd)。
+
+### 1. 导入资产
+
+准备 Windows 版 UE 5.9 和自己有权使用的 **Stylized Fantasy Creatures Bundle**（N-Hance Studio）。从仓库根目录找到 `TestGame.uproject`，选择下面任意一种导入方式。
+
+- **添加完整包**。关闭目标工程，从 Epic Games Launcher 的 Fab 资源库将资产添加到 TestGame。若目标工程没有出现在列表中，可先把包添加到同版本的空白项目，再按下一条迁移。当前工程禁用了编辑器内的 Fab 插件，运行游戏无须启用它。
+- **只迁移猫咪**。在已有此包的 UE 工程里打开内容浏览器，选中下面列出的 `SK_Cat`、`T_Cat_Rd_D` 和 9 段动画，使用 **Asset Actions → Migrate**（资产操作 → 迁移）。也可以分目录迁移。保留依赖清单中的骨骼、物理资产、材质和贴图。目标选本仓库的 **`Content` 根目录**，例如 `D:\Projects\TestGame\Content`，不要再手动创建一层同名子目录。
+
+UE 中的 `/Game/` 对应磁盘上的 `Content/`。迁移后应能找到 `Content/StylizedCreaturesBundle/Meshes/Cat/SK_Cat.uasset`。保留原包的目录和文件名，避免出现 `Content/Content/` 或 `StylizedCreaturesBundle/StylizedCreaturesBundle/`。其他动物、示例地图和原包的猫咪角色蓝图都不需要。
+
+### 2. 核对文件
+
+以下路径都相对于 `Content/StylizedCreaturesBundle/`。表中省略了 `.uasset` 后缀，共 18 个文件。
+
+| 目录 | 资源名 | 用途 |
+| --- | --- | --- |
+| `Meshes/Cat/` | `SK_Cat`、`SKEL_Cat`、`PA_Cat` | 骨骼网格、骨架与物理资产 |
+| `Animations/Cat/` | `A_Cat_idle`、`A_Cat_Idle01` | 待机、休息 |
+| `Animations/Cat/` | `A_Cat_Walk_Forward`、`A_Cat_Run_Forward` | 行走、潜行和奔跑 |
+| `Animations/Cat/` | `A_Cat_Jump_Start`、`A_Cat_Jump_End` | 压低身体蓄力、飞扑和落地 |
+| `Animations/Cat/` | `A_Cat_Combat_Unarmed_Attack`、`A_Cat_Combat_Unarmed_Attack01`、`A_Cat_Combat_Stun` | 左右爪拍击与撞晕 |
+| `Textures/Cat/` | `T_Cat_Rd_D`、`T_Cat_E`、`T_Cat_N`、`T_Cat_ORM` | 橘白花纹与原包默认材质引用的贴图 |
+| `Materials/` | `M_Base_Master` | 原包母材质 |
+| `Materials/Instances/Cat/` | `MI_Cat_Rd` | 网格默认材质实例 |
+
+在项目根目录运行 [检查脚本](Tools/CheckCatAssets.ps1) 可列出缺失或空文件。该脚本只检查磁盘路径和文件大小，不下载或修改资产。
+
+~~~powershell
+.\Tools\CheckCatAssets.ps1
+~~~
+
+看到 `OK - all 18 cat asset files found` 后再启动。若脚本提示缺失，先核对目录层级及包版本。若在资产缺失时已打开工程，先关闭并避免保存报错的蓝图，补齐资产后再打开。
+
+### 3. 确认引用和运行环境
+
+默认引用已保存在仓库的 UE 资产中。路径吻合时可以直接运行游戏，无需重新生成蓝图、手工绑定每段动画、安装 Python 或编译 C++。
+
+- 在 `/Game/Trail/BP_Kitten` 的 `Tabby` 组件上，`Skeletal Mesh` 应为 `SK_Cat`，`Animation Mode` 应为 `Use Animation Blueprint`，`Anim Class` 为 `ABP_Tabby`。动画蓝图使用 `SKEL_Cat`。
+- `/Game/Trail/Tabby/M_TabbyGouache` 使用原包的 `T_Cat_Rd_D`。`Tuft01` 到 `Tuft06` 共用同一网格，分别使用 `MI_Tuft_01` 到 `MI_Tuft_06`，运行时跟随 Tabby 的骨骼姿势。如果猫咪不动，先检查动画蓝图的骨架和缺失引用。如果只显示默认材质，检查橘白贴图路径，并等待着色器编译完成。
+- 启动脚本默认使用 `D:\EPIC\UE_5.9\Engine\Binaries\Win64`。若安装在其他位置，可以直接用 UE 5.9 打开 `TestGame.uproject`，也可以在 PowerShell 中用下面的方式指定包含 `UnrealEditor.exe` 的目录。将路径换成实际安装位置。
+
+~~~powershell
+$env:UEBIN = 'D:\EPIC\UE_5.9\Engine\Binaries\Win64'
+.\PlayCat.cmd
+~~~
+
+原包保留在每位开发者的本地工程中。`.gitignore` 已排除资产包和相关示例地图的外部对象。提交改动时请勿强制添加这些目录。
 
 ## 开始游戏
 
-1. Windows 上安装 UE 5.9，取得整个仓库，包括 `Content` 中的二进制资源。工程已包含原生蓝图、网格、贴图和地图，运行不需要 Python 或 C++ 编译。
-2. 双击 **PlayCat.cmd** 或打开 **TestGame.uproject** 后按 **Alt + P**。启动脚本默认使用 `D:\EPIC\UE_5.9\Engine\Binaries\Win64`，也可把环境变量 `UEBIN` 设为自己的 UE 可执行文件所在目录。首次加载要等待着色器编译。
-3. 单击游戏窗口获得焦点。顺着黄色箭头移动，看到“靠近了”时按空格。蝴蝶在飞，扑空后可以再试。计时从第一次移动或扑跃开始，没有倒计时。第六次命中后用时定格，按 R 重玩。
+1. 配好资产后，双击 **PlayCat.cmd** 或打开 **TestGame.uproject** 后按 **Alt + P**。默认地图是 `/Game/Trail/Maps/L_ButterflyTrail`。
+2. 单击游戏窗口获得焦点。跟着箭头找到蝴蝶。可以潜行靠近后轻拍，也可以在远处预测蝴蝶的位置，按住空格瞄准再松手。计时从第一次移动或扑跃开始，没有倒计时。第六次命中后用时定格，按 R 重玩。
 
 | 按键 | 动作 |
 | --- | --- |
 | WASD 或方向键 | 上下左右走动，可斜向移动。过河时走木桥 |
-| 空格 | 扑跃。近距离会自动朝蝴蝶起跳 |
+| 按住 Shift | 奔跑。接近蝴蝶时容易把它惊飞 |
+| 按住 Ctrl | 压低身体潜行。普通走路靠近蝴蝶也会自动放轻脚步 |
+| 轻按空格 | 蝴蝶低飞且距离约 1 米以内时，松开挥爪。距离较远时是短扑 |
+| 按住空格 | 原地蓄力，配合方向键或 WASD 瞄准。黄圈标示预计落点，松开起跳 |
+| 按住 C | 拉近镜头看小猫的动作和毛尖，松开恢复 |
 | R | 随时回到钟楼，清空进度和用时 |
 | N / F | 分别切换日夜和降雪 |
 | Esc / Alt + F4 | 分别退出编辑器试玩和独立窗口 |
 
+### 扑蝶技巧
+
+轻按与蓄力以约 0.23 秒区分。即使离蝴蝶很近，长按也会转为飞扑。蓄满需要 1.12 秒，最长约 4.24 米，保持按住可以等时机。飞扑途中不能转向，空地上可以跳过头。身边有石头时，先看好路线再松手。虚线、落点和能量条只表示无阻碍时的预计距离。扑空撞到苔石、钟楼、邮局或风车塔基会反弹并晕 1.35 秒。
+
+转身、蓄力、出爪和起跳会跟随方向和动作时机。停下四秒后，小猫会坐下整理毛发。试着在出生点按住空格和 A，瞄准西侧第一只蝴蝶，在它快要飞入落点时松开空格。
+
 ## 游戏资源
+
+[橘白猫近景](Preview/Tabby.png) · [扑跃姿态](Preview/TabbyLeap.png) · [早期追逐演示](Preview/TabbyChase.mp4)
 
 - 默认关卡 `/Game/Trail/Maps/L_ButterflyTrail`，可行走横向跨度 65.8 米。原版邮差地图仍可从 **PlayDemo.cmd** 启动。
 - `/Game/Trail/BP_Kitten` 管理相机、移动、扑跃判定和收集进度。目标按顺序出现。调整路线时修改 `Tools/catpawn.py` 的 `TARGETS`，调整按键、速度、过桥限制和判定时机时查看 `Tools/Chase.dsl`。
 - `M_TrailInk` 将中文界面叠在画面上，`MPC_Chase` 传递方向、用时和计数。地图中两岸草地使用 Trail 目录里的材质和 `T_TrailRoots`。关卡共享 Meadow 目录里的建筑、风场和天气资源，请一起保留。
-- 这是本地单人小游戏，使用固定俯角。没有跨局存档、音轨和独立打包的 exe。关卡重建和验证见[流程文档第 11 节](HandPainted-UE5.md)。
+- 这是本地单人小游戏，使用固定俯角。没有跨局存档、音轨和独立打包的 exe。关卡重建、猫毛材质和扑蝶判定见[流程文档第 11～13 节](HandPainted-UE5.md)。
 
 ## 原版场景 · 溪畔邮局
-
-
 
 [微风实机视频](Preview/Breeze.mp4) · [白天实机](Preview/Day.png) · [走上木桥](Preview/Bridge.png) · [邮局外景](Preview/Posthouse.png) · [雪夜实机](Preview/SnowNight.png) · [上一版同机位](Preview/BeforeAtlas.png) · [植被修改前](Preview/BeforeBreeze.png) · [初版](Preview/Before.png)
 
@@ -88,7 +150,7 @@
 
 这是固定视角的户外场景。桥面高度、河道和部分道具边界由蓝图中的坐标限制控制，搬动桥或建筑时应一同修改。邮局没有室内区域，未设置任务或存档。当前模型和颜色均按此镜头制作，岸边花草的单面轮廓不适合超近距离观察。
 
-本机的 Fab 模块缺失，因此项目描述文件里已对当前项目禁用 Fab。场景不依赖商店资源。MeadowStudy 目录是单独的材质练习，不影响本场景启动。
+邮差关卡不依赖猫咪资产包。MeadowStudy 目录是单独的材质练习，不影响本场景启动。
 
 ## 制作源文件
 

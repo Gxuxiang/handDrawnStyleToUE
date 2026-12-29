@@ -62,6 +62,7 @@ def import_mesh(file):
     assert lib.save_loaded_asset(sm,False),dest
     u.log('MEADOW baked %s triangles=%d slots=%d'%(group,count//3,len(sm.get_editor_property('static_materials'))))
 for file in sorted(folder.glob('*.mesh'),key=lambda p:(not p.name.startswith('Courier'),p.name)):
+    if '-Hunt' in u.SystemLibrary.get_command_line() and file.stem!='HuntRocks':continue
     if trail and '-Kitten' in u.SystemLibrary.get_command_line() and not file.stem.startswith(('Cat','Wing','Butterfly','Halo')):continue
     if '-Atelier' in u.SystemLibrary.get_command_line() and file.stem not in ('Posthouse','Belfry','PostSign'):continue
     if '-Breeze' in u.SystemLibrary.get_command_line() and not file.stem.startswith(('Trees','Grass','Posthouse','Belfry','PostSign','Bridge')):continue

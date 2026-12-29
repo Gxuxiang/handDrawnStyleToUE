@@ -1,0 +1,93 @@
+"""Skeletal cat integration. Used when the local coat and AnimBlueprint are present."""
+from tabby_coat import OUT, PACK, LAYERS, u, lib
+from unreal import BlueprintEditorLibrary as B
+
+def installed():
+    return all(lib.does_asset_exist(s) for s in (PACK+'/Meshes/Cat/SK_Cat',OUT+'/ABP_Tabby',OUT+'/M_TabbyGouache'))
+
+def rig(bp,named,component):
+    if 'Tabby' not in named:
+        assert B.add_member_variable(bp,'IdleSeconds',B.get_basic_type_by_name('double'))
+    sk=u.load_asset(PACK+'/Meshes/Cat/SK_Cat')
+    for i in range(LAYERS+1):
+        name='Tuft%02d'%i if i else 'Tabby'
+        item=component(name,u.SkeletalMeshComponent,named['Tabby' if i else 'Heading'])
+        item.set_mobility(u.ComponentMobility.MOVABLE)
+        item.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+        item.set_skeletal_mesh_asset(sk)
+        item.set_editor_properties(dict(cast_shadow=not i,bounds_scale=1.24,generate_overlap_events=False))
+        if i==0:
+            item.set_editor_properties(dict(relative_rotation=u.Rotator(pitch=0,yaw=90,roll=0),relative_location=u.Vector(10,0,0),
+                                            relative_scale3d=u.Vector(.565,.565,.565),
+                                            animation_mode=u.AnimationMode.ANIMATION_BLUEPRINT,anim_class=lib.load_blueprint_class(OUT+'/ABP_Tabby')))
+        item.set_material(0,u.load_asset(OUT+('/MI_Tuft_%02d'%i if i else '/M_TabbyGouache')))
+
+def adapt(s):
+    # Followers copy the one evaluated bone palette in the same component space.
+    links=''.join('  (`SkinnedMeshComponent.SetLeaderPoseComponent` (`self.Tuft%02d`) (`self.Tabby`) true false)\n'%i for i in range(1,LAYERS+1))
+    s=s.replace('  (bind options',links+'  (bind options')
+    s=s.replace('  (if (`KismetSystemLibrary.ParseParam` options "TrailKeys")', '''  (if (`KismetSystemLibrary.ParseParam` options "StillAir")
+    (`KismetMaterialLibrary.SetScalarParameterValue` "/Game/Meadow/Materials/MPC_Breeze.MPC_Breeze" "WindStrength" 0.0))
+  (if (`KismetSystemLibrary.ParseParam` options "TabbyPortrait")
+    (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.+key C 1")
+    (`KismetSystemLibrary.Delay` 1.96)
+    (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot")
+    (`KismetSystemLibrary.Delay` 1.30)
+    (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot")
+    (`KismetSystemLibrary.Delay` 4.57)
+    (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot")
+    (`KismetSystemLibrary.Delay` 0.36)
+    (`KismetSystemLibrary.ExecuteConsoleCommand` "Quit"))
+  (if (`KismetSystemLibrary.ParseParam` options "TrailKeys")''',1)
+    s=s.replace('    (set `self.RunTime` 0.0)','    (set `self.RunTime` 0.0)\n    (set `self.IdleSeconds` 0.0)')
+    s=s.replace('(`KismetMathLibrary.MakeRotator` 0.0 0.0 0.0)', '(`KismetMathLibrary.MakeRotator` 0.0 0.0 34.0)')
+    s=s.replace('  (bind hint ', """  (bind closeUp (`PlayerController.IsInputKeyDown` pc (struct :`KeyName` "C")))
+  (bind camera (`self.MeadowCamera`))
+  (bind targetLens (`KismetMathLibrary.SelectFloat` 475.0 1480.0 closeUp))
+  (`CameraComponent.SetOrthoWidth` camera (`KismetMathLibrary.FInterpTo` (`CameraComponent.OrthoWidth` camera) targetLens dt 8.5))
+  (bind hint """).replace('(`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming)', '(`KismetMathLibrary.SelectFloat` 0.0 (`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming) closeUp)')
+    s=s.replace('(- 1450.0 (.z pos))','(- (+ 54.0 (* 2200.0 (`KismetMathLibrary.DegTan` elevation))) (.z pos))')
+    s=s.replace('  (bind hint ', """  (bind elevation (+ 16.5 (* 0.015820896 (- (`CameraComponent.OrthoWidth` camera) 475.0))))
+  (`SceneComponent.K2_SetRelativeRotation` camera (`KismetMathLibrary.MakeRotator` 0.0 (- elevation) 0.0) false false)
+  (bind hint """)
+    start=s.index('(bind step ')
+    s=s[:start]+s[s.index('(bind flap ',start):]
+    start=s.index('(`SceneComponent.K2_SetRelativeLocation` (`self.Heading`)')
+    s=s[:start]+s[s.index('(`SceneComponent.K2_SetWorldLocation` (`self.Flutter`)',start):]
+    # Keep the simulation authoritative: use explicit sequence times for both halves.
+    idx=s.rindex('  ; Weather interpolation')
+    driver="""  (set `self.IdleSeconds` (`KismetMathLibrary.SelectFloat` 0.0 (+ (`self.IdleSeconds`) dt) (or (or gait charging) (or acting stunned))))
+  (bind anim (cast `/Game/Trail/Tabby/ABP_Tabby` (`SkeletalMeshComponent.GetAnimInstance` (`self.Tabby`))))
+  (bind remain (`self.Airtime`))
+  (bind restAlpha (`KismetMathLibrary.SelectFloat` 1.0 0.0 (> (`self.IdleSeconds`) 4.0)))
+  (bind groundRate (`KismetMathLibrary.SelectFloat` 0.84 1.38 slow))
+  (bind crouch (`KismetMathLibrary.FClamp` (+ 0.25 (* 4.4 (`self.HoldTime`))) 0.0 1.0))
+  (bind windup (`KismetMathLibrary.SelectFloat` (* 0.12 crouch) (`KismetMathLibrary.FClamp` (+ 0.12 (* (- 0.52 remain) 1.52)) 0.0 0.499) charging))
+  (bind rise (`KismetMathLibrary.FClamp` (* (- 0.52 remain) 22.0) 0.0 1.0))
+  (bind settle (`KismetMathLibrary.FClamp` (* (+ remain 0.16) 6.25) 0.0 1.0))
+  (bind pawclock (- 0.50 (`self.PawLeft`)))
+  (bind extend (`KismetMathLibrary.FClamp` (* pawclock 15.0) 0.0 1.0))
+  (bind retract (`KismetMathLibrary.FClamp` (* 8.0 (`self.PawLeft`)) 0.0 1.0))
+"""
+    def drive(name,value,smooth=0):
+        nonlocal driver
+        prop='`/Game/Trail/Tabby/ABP_Tabby.'+name+'`'
+        if smooth:
+            value=f'(`KismetMathLibrary.FInterpTo` ({prop} anim) {value} dt {smooth}.0)'
+        driver+=f'  (set {prop} anim {value})\n'
+    def weight(condition):
+        return f'(`KismetMathLibrary.SelectFloat` 1.0 0.0 {condition})'
+    drive('Rest','restAlpha',7)
+    drive('Stride',weight('(and gait fast)'),16)
+    drive('Walking',weight('gait'),16)
+    drive('Pace','groundRate',12)
+    drive('Creep','(`KismetMathLibrary.SelectFloat` 0.43 0.0 slow)',11)
+    drive('Launch','windup')
+    drive('Landing','(`KismetMathLibrary.FClamp` (* (- 0.27 remain) 1.36) 0.0 0.665)')
+    drive('Descent','(`KismetMathLibrary.SelectFloat` 0.0 (`KismetMathLibrary.FClamp` (* (- 0.29 remain) 22.0) 0.0 1.0) charging)')
+    drive('Flight','(`KismetMathLibrary.SelectFloat` crouch (* rise settle) charging)')
+    drive('PawTime','(`KismetMathLibrary.FClamp` (* pawclock 1.53) 0.0 0.766)')
+    drive('PawMix','(* extend retract)')
+    drive('RightPaw','(`self.PawSide`)')
+    drive('Dazed',weight('stunned'),13)
+    return s[:idx]+driver+s[idx:]

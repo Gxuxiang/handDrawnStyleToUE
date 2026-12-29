@@ -1,6 +1,6 @@
 # 在 UE5 中做出会随风流动的手绘场景
 
-这份笔记以《溪畔邮局》和《风铃溪·扑蝶小径》为例，按制作顺序从白模讲到可运行关卡。使用 UE 5.9。项目已保存原生资源，阅读和试玩无需 Python。文末的重建步骤会覆盖同名资源，只在工程副本里执行。
+这份笔记以《溪畔邮局》和《风铃溪·扑蝶小径》为例，按制作顺序从白模讲到可运行关卡。使用 UE 5.9。项目已保存原生资源，阅读和试玩无需 Python。试玩扑蝶关卡前请按 [README 的配置步骤](README.md#首次配置猫咪资产) 导入第三方猫咪资源。文末的重建步骤会覆盖同名资源，只在工程副本里执行。
 
 ![溪畔邮局实机](Preview/Day.png)
 
@@ -152,7 +152,7 @@ $source = (Resolve-Path .\Tools\palette.py).Path
 
 把原版邮差能走的 UE 世界 Y 范围从 −725～720 cm 扩展成 −3290～3290 cm。小猫可以沿溪流两岸在纵深方向活动，每到桥头，可行走区域收窄至世界 X 的 ±68 cm。把六个追逐点按从近到远、折返过桥、最后到风车的顺序布置。第一个目标就在镜头内，玩家可以先学扑跃再认路。野餐地用红白格毯和彩旗定位，风车田用旋转叶片和黄色向日葵定位。主要景物放在活动区的远侧，避免树冠盖住小猫。
 
-小猫相机依旧向下看 32.4°，正交宽度改为 1480 cm。在 1600 像素宽的画面中，70 cm 宽的蝴蝶约占 76 像素。相机跟随地面位置，跳跃只移动 Heading 子组件。上桥时用相对高度减掉桥面抬升量，避免每次扑跃都带着地平线上下晃动。
+小猫相机依旧向下看 32.4°，正交宽度改为 1480 cm。在 1600 像素宽的画面中，70 cm 宽的蝴蝶约占 76 像素。相机跟随地面位置，旧版跳跃移动 Heading 子组件，当前版本由骨骼动画表现升降。上桥时用相对高度减掉桥面抬升量，避免每次扑跃都带着地平线上下晃动。
 
 ### 扩图时保持材质连贯
 
@@ -164,9 +164,9 @@ $source = (Resolve-Path .\Tools\palette.py).Path
 ### 追逐如何运作
 
 1. `Tools/catpawn.py` 将 `TARGETS` 里的六组 UE 世界坐标写入蓝图。横向和纵深各叠一组不同频率的正弦运动。两片翅膀绕身体反向转动。导航按镜头投影压缩纵深分量，隔河时先指向桥面。
-2. 平地速度 416 cm/s。起跳时锁定速度，0.52 秒内按半个正弦周期升降，最高抬起约 85 cm。距离小于 211 cm 时脚下出现提示圈，空格会帮忙瞄准。跑步时四爪交替，跳起时前爪向前伸，尾巴稍稍压低。写入 `MPC_Valley` 的压草强度随离地高度下降。
-3. 扑跃剩余约 0.337～0.051 秒时检查水平距离，小于 136 cm 就命中。每跳最多计一次。扑空不扣分，命中后短暂显示闪光并切换到下一目标。第六次命中后冻结计时，R 恢复出生位置与零进度。
-4. `MPC_Chase.Progress` 的 RGB 分别传递命中数、秒数、提示状态。`Guide` 的前两通道传递方向，第三通道打开 HUD。`M_TrailInk` 用这些值从 `T_TrailUI` 截取图标、数字和中文提示。界面按 16∶9 设计，计时面板最多显示 999 秒。
+2. 根据按键和距离选择走、跑或潜行。地面移动、蓄力和攻击的输入分别处理。蓄力阶段允许原地瞄准，松开后锁定方向和距离。具体参数见第 13 节。
+3. 近身左右爪与飞扑各有独立判定时段。每次出手至多得一分。第六次命中冻结计时，R 恢复出生位置与零进度。
+4. `MPC_Chase.Progress` 的 RGB 分别传递命中数、秒数、提示状态。`Guide` 的前两通道传递方向，第三通道控制 HUD 可见性和蓄力进度。`M_TrailInk` 用这些值从 `T_TrailUI` 截取图标、数字和中文提示。界面按 16∶9 设计，计时面板最多显示 999 秒。
 
 [扑中瞬间](Preview/Pounce.png) · [终点结算](Preview/Win.png)
 
@@ -192,7 +192,7 @@ Invoke-TrailBuild trail_stage @('-Restage','-AllowCommandletRendering','-RenderO
 
 `-Restage` 会移除并重建带 ButterflyTrail 标签的演示对象。手动布置的物体不要沿用这个标签。只改 UI 时，重画 scoreboard 图集后在材质步骤额外传入 `-UIOnly` 即可。
 
-以下两次测试会自动退出。第一轮以模拟按键测试空格扑空、A 键靠近、空格命中、R 重开。第二轮让小猫自动追踪目标，检查完整路线。查看 `Saved/Logs` 日志，第二轮应出现六条 `TRAIL CAUGHT` 和一条 `TRAIL WON`，随后出现 `TRAIL RESET`。在 `Saved/Screenshots/WindowsEditor` 里检查计分、提示和重开后的画面。正常游玩无需这些参数。
+以下两次测试会自动退出。第一轮以模拟按键测试短扑、蓄力、撞石、撞钟楼、惊飞和重开。第二轮让小猫自动追踪目标，检查完整路线。查看 `Saved/Logs` 日志，第二轮应出现六条 `TRAIL CAUGHT` 和一条 `TRAIL WON`，随后出现 `TRAIL RESET`。在 `Saved/Screenshots/WindowsEditor` 里检查计分、提示和重开后的画面。正常游玩无需这些参数。
 
 ~~~powershell
 $gameArgs = @('-game','-RenderOffscreen','-windowed','-ResX=1600','-ResY=900',
@@ -201,3 +201,73 @@ $gameArgs = @('-game','-RenderOffscreen','-windowed','-ResX=1600','-ResY=900',
 & $editor $project @gameArgs -TrailKeys -log=TrailKeys.log
 & $editor $project @gameArgs -TrailTest -log=TrailTest.log
 ~~~
+
+## 12　橘白猫的手绘绒毛与骨骼动作
+
+本机工程使用已导入的 Stylized Fantasy Creatures Bundle。`SK_Cat`、`SKEL_Cat`、`T_Cat_Rd_D` 和动画序列均保留在原包内。新增资源在 `/Game/Trail/Tabby`，玩家仍为 `BP_Kitten`。仓库只提供项目自制的动画蓝图和材质等内容，原包需要自行导入。
+
+[同机位无风](Preview/TabbyCalm.png) · [阵风经过](Preview/TabbyGust.png)
+
+### 从原画色到短绒轮廓
+
+1. 用 `M_TabbyGouache` 采样猫的橘白花纹。UV 的左右两侧在相邻的整数分区，先用 `frac` 折回同一范围后再计算面部保护遮罩和笔触。若直接比较 UV 大小，一侧背部也可能被识别成口部区域。
+2. 用场景已有的 `T_FieldNoise` 和 `T_LeafStrokes` 打散大块明暗，亮侧加蜂蜜色笔触，暗侧加冷紫色。眼球区域保留绿色并单独强化深色瞳孔和白色高光。毛层避开眼球、眼周、胡须、口鼻及耳内。后处理在角色附近减少屏幕像素扭曲，防止细小五官在远景糊成一块。
+3. 最底层为正常蒙皮模型。`Tuft01` 到 `Tuft06` 使用同一个骨骼网格，通过 `SetLeaderPoseComponent` 共享 Tabby 的骨骼变换。材质实例的 `Shell` 从 1/6 到 1。`Opacity Mask` 随层数逐渐收紧，同一簇笔触从根到尖逐渐稀疏。只有底层投影，避免多层暗边。该方法仍会增加网格绘制和遮罩开销，批量放置猫时需另做远距离简化。
+4. 根据绑定姿态下的位置控制毛长。爪尖贴地，腿部短，肩背、胸口和尾部更蓬松。`World Position Offset` 先沿蒙皮法线偏移，再把来自 `MPC_Breeze` 的风投影到毛发表面。侧向偏转随 `Shell` 的平方增加，毛根位置保持固定。风峰、亮边和草地引用 `Tools/palette.py` 中同一段 `wave`，雪天减小摆动。
+
+| 参数 | 默认 | 用途 |
+| --- | --- | --- |
+| Fur length cm | 6.2 | 绒毛基础长度，实际长度还受身体分区及噪声调制 |
+| Wind bend | 1.33 | 猫毛受风幅度，调零可单独关闭偏转 |
+| Gust lag | 0.095 | 毛层响应的时间延迟，单位为秒 |
+| Brush contrast | 0.88 | 橘白底色上的笔触强弱 |
+| MPC_Breeze.WindStrength | 1 | 草木与猫毛共用的风强，调零同时关闭阵风明暗和偏移 |
+
+### 动作和镜头
+
+`ABP_Tabby` 混合资产包的 `A_Cat_idle`、`A_Cat_Idle01`、`A_Cat_Walk_Forward`、`A_Cat_Run_Forward`、左右挥爪、眩晕、`A_Cat_Jump_Start` 和 `A_Cat_Jump_End`。静止约四秒会进入坐下整理毛发的动作。起跳和落地序列自带骨盆高度，使用 Sequence Evaluator 将播放时间映射到扑蝶计时，并让落地缓冲延续约 0.16 秒。禁用原来整组模型额外上移的逻辑以免重复升高。朝向、平面位移和命中判定仍由玩家蓝图负责。
+
+按住 **C** 可观察近景，镜头宽度从 1480 收至 475 cm，俯角从 32.4° 降至 16.5°，游戏 UI 暂时隐藏。松开恢复，游戏不会暂停。
+
+### 在已有素材的本地副本中重建
+
+需要先导入上述资产包并保持 `/Game/StylizedCreaturesBundle` 路径。使用第 11 节的 PowerShell 函数，依次执行以下步骤。仅调毛色和毛长时只需要第二步。仅调动画混合时可只执行第一步。
+
+~~~powershell
+Invoke-TrailBuild tabby_anim @('-NullRHI')
+Invoke-TrailBuild tabby_coat @('-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild trail_materials @('-UIOnly','-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild catpawn @('-NullRHI')
+~~~
+
+在测试命令中使用 `-TabbyPortrait` 可以模拟按住 C 并在固定时间截图。再用相同帧率加 `-StillAir` 对比同一姿势的毛尖位置，观察背部、尾巴和脸颊边缘。`-TrailKeys` 和 `-TrailTest` 仍可验证扑蝶玩法。
+
+## 13　从按键到扑蝶判定
+
+[蓄力画面](Preview/HuntCharge.png) · [撞晕画面](Preview/HuntStun.png) · [UE 游戏实录](Preview/Hunt.mp4)
+
+### 步态与攻击
+
+当前版本的 `Tools/Chase.dsl` 管理输入、计时和判定，`Tools/tabby.py` 把各状态写到 `ABP_Tabby`。`Tools/tabby_anim.py` 负责生成动画图。跑、走、潜行和休息之间用独立的混合权重切换。走路基础速度 166 cm/s，按住 Shift 加速至 442 cm/s。按住 Ctrl 或走到蝴蝶 211 cm 内时，压低身体并放慢到 89 cm/s。Ctrl 优先于 Shift。潜行使用慢放的前行与起跳准备姿势混合。停止操作约四秒后小猫休息。
+
+按下空格时先检查行动锁定和恢复时间。按住后小猫留在原地，方向键调整瞄准方向，不再自动跟踪远处的蝴蝶。蓄力条显示力度，地面圆圈预览无阻挡时的落点。放开时只选择一种动作。
+
+- **挥爪**　蝴蝶低飞、水平距离小于 104 cm 且按住不足 0.225 秒时，小猫转向蝴蝶，交替使用左右爪。两个 0.7667 秒的动画映射到半秒内。左爪在动作约 0.156～0.298 秒判定，右爪约 0.183～0.298 秒。判定时再次检查距离、方向和蝴蝶是否已飞高。
+- **飞扑**　其他情况下，位移为 `102 + 322 × clamp(按住秒数 / 1.12, 0, 1)` cm。松开时锁定方向和位移，在 0.52 秒内走完整段，末帧只消耗剩余时间。只在下降段检查小猫中心前方 27 cm 的位置，命中半径 55 cm。跳得过远或起跳太晚都会扑空。每次出手只能得一分。
+- **蝴蝶反应**　六个目标的基础飞行速度逐步增加。冲刺进入 274 cm 内会惊飞蝴蝶。近处扑空也会惊动它，短时间内它会侧飞并抬高。等蝴蝶回落再拍，或者提前瞄准下一个落点。
+- **撞击**　`Tools/art/hunt_rocks.py` 记录 11 处苔石的中心与半径，生成地景和角色移动边界时使用同一组数字。`Tools/hunt.py` 按两个轴分别计算可行位置。碰到石头和钟楼、邮局、风车塔基的阻挡范围时，未命中的飞扑会中止，小猫反弹并进入 1.35 秒的眩晕，头上出现旋转星星。普通移动和河岸限位不触发眩晕。阻挡范围为固定二维近似，移动建筑后需要同步更新。
+
+### 重建和测试
+
+在工程副本中使用第 11 节的 PowerShell 函数。已导入橘白猫素材的工程可以按以下顺序更新。仅调整手感可只重跑 catpawn 步骤。
+
+~~~powershell
+python .\Tools\art\hunt_rocks.py
+python .\Tools\art\scoreboard.py
+Invoke-TrailBuild hunt_field @('-Trail','-Hunt','-RefreshMeshes','-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild trail_materials @('-UIOnly','-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild tabby_anim @('-NullRHI')
+Invoke-TrailBuild catpawn @('-NullRHI')
+~~~
+
+以第 11 节的 30 fps 固定步长启动。`-HuntLeap` 模拟按住 A 和空格后放开，检查飞扑命中。`-TrailKeys` 检查不同蓄力距离、撞晕、恢复、惊飞与重开。`-TrailTest` 自动跟随提示绕石、过桥并以近身挥爪完成六个目标。测试会自动退出。普通启动不会自动控制小猫。

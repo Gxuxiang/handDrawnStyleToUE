@@ -8,3 +8,10 @@ Saved/
 **/__pycache__/
 UE5-MeadowStudy.zip
 *.pyc
+
+# Local marketplace content and its sample maps. Keep project maps tracked.
+/Content/StylizedCreaturesBundle/
+/Content/__ExternalActors__/StylizedCreaturesBundle/
+/Content/__ExternalObjects__/StylizedCreaturesBundle/
+/Content/__ExternalActors__/ThirdPerson/Maps/ThirdPersonMap/
+/Content/__ExternalObjects__/ThirdPerson/Maps/ThirdPersonMap/

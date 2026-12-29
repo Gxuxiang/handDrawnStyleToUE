@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from pawn import u, E, B, F, MPC, event_graph as courier
 
+import tabby, hunt
 BASE='/Game/Trail'
 PATH=BASE+'/BP_Kitten'
 TARGETS=[(-55,-685),(245,-1640),(-225,-2680),(-245,-1080),(-232,1320),(245,2650)]
@@ -19,7 +20,7 @@ def animation():
                   '(bind breathe (`KismetMathLibrary.Sin` (* t 3.4)))',
                   '(bind flap (* 54.0 (`KismetMathLibrary.Sin` (* t 27.0))))',
                   '(bind hidden (or done (> (`self.SparkTime`) 0.82)))',
-                  '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (+ 81.0 (* 16.0 (`KismetMathLibrary.Sin` (* t 4.0)))) hidden))',
+                  '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (+ 54.0 (* 113.0 panic) (* 16.0 (`KismetMathLibrary.Sin` (* t 4.0)))) hidden))',
                   '(bind flash (> (`self.SparkTime`) 0.32))'])
     move('MeadowCamera','-2200.0','0.0','(- 1450.0 (.z pos))')
     move('Heading','0.0','0.0','bob')
@@ -34,7 +35,7 @@ def animation():
     move('Flutter','(`self.FlyX`)','(`self.FlyY`)','flutterZ','World')
     turn('WingL','flap')
     turn('WingR','(- flap)')
-    move('CatLanding','(`self.FlyX`)','(`self.FlyY`)','(`KismetMathLibrary.SelectFloat` -1700.0 4.0 (or hidden (> distance 211.0)))','World')
+    move('CatLanding','endX','endY','(`KismetMathLibrary.SelectFloat` endZ -1700.0 aiming)','World')
     move('Halo','(`KismetMathLibrary.SelectFloat` (`self.BurstX`) (`self.FlyX`) flash)','(`KismetMathLibrary.SelectFloat` (`self.BurstY`) (`self.FlyY`) flash)','(`KismetMathLibrary.SelectFloat` (- 218.0 (* 115.0 (`self.SparkTime`))) flutterZ flash)','World')
     turn('Halo',yaw='(* 95.0 t)')
     move('WindBlades','530.0','2460.0','242.0','World')
@@ -51,6 +52,7 @@ def event_graph():
         for i in reversed(range(len(TARGETS)-1)):
             value=f'(`KismetMathLibrary.SelectFloat` {float(TARGETS[i][axis])} {value} (< (`self.TagCount`) {i}.5))'
         s=s.replace('@TARGET'+key+'@',value)
+    s=s.replace('@HINT@',hunt.hints()).replace('@SOLVE@',hunt.solve()).replace('@KEYS@',hunt.keyboard()).replace('@LEAPCHECK@',hunt.keyboard(True))
     return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
             .replace('@ANIMATION@',animation()).replace('@MPC@',MPC)
             .replace('@CHASE@',BASE+'/Materials/MPC_Chase.MPC_Chase'))
@@ -66,6 +68,7 @@ def build():
         for typ,names in [('double','TagCount Airtime SparkTime LastMiss RunTime FlyX FlyY LeapX LeapY BurstX BurstY'),('bool','TryPounce RestartTrail TestRun ClockStarted ScoredLeap')]:
             for name in names.split():
                 assert B.add_member_variable(bp,name,B.get_basic_type_by_name(typ)), name
+    hunt.members(bp)
     ss = u.get_engine_subsystem(u.SubobjectDataSubsystem)
     handles = ss.k2_gather_subobject_data_for_blueprint(bp)
     named = {str(F.get_variable_name(F.get_data(h))): h for h in handles}
@@ -96,7 +99,15 @@ def build():
         use_pawn_control_rotation=False, absolute_rotation=True, auto_activate=True,
         constrain_aspect_ratio=True, aspect_ratio=16.0/9))
     component('Flutter',u.SceneComponent,root)
+    bundled=tabby.installed()
+    if bundled:tabby.rig(bp,named,component)
     for name in 'CatBody CatPawFL CatPawFR CatPawBL CatPawBR CatHead CatTail Butterfly WingL WingR CatLanding Halo WindBlades'.split():
+        if bundled and name.startswith('Cat') and name!='CatLanding':
+            if name in named:
+                # Retire only the original loose mesh parts. Keep the rest of this Pawn intact.
+                old=component(name,u.StaticMeshComponent,named['Heading'])
+                old.set_static_mesh(None)
+            continue
         parent = root if name in ('CatLanding','Halo','WindBlades') else named['Heading' if name.startswith('Cat') else 'Flutter']
         mesh = component(name, u.StaticMeshComponent, parent)
         if name in ('Halo','CatLanding'):mesh.set_editor_property('cast_shadow',False)
@@ -109,7 +120,7 @@ def build():
             mesh.set_static_mesh(u.load_asset(path))
     B.compile_blueprint(bp)
     tool = u.get_default_object(u.BlueprintDslToolset)
-    result = tool.call_method('Write', (bp.get_path_name(), event_graph(),'EventGraph'))
+    result = tool.call_method('Write', (bp.get_path_name(), tabby.adapt(event_graph()) if bundled else event_graph(),'EventGraph'))
     u.log('MEOW written '+str(result)[:70])
     B.compile_blueprint(bp)
     cls = B.generated_class(bp)

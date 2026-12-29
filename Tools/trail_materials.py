@@ -53,8 +53,43 @@ if(Guide.z>.5){
     if(points>=6.){
 """+stamp('541,321','0,630','523,262')+"""
     }else{
-"""+stamp('535,807','329,370','532,72')+stamp('628,34','329,70.*hint','345,69')+"""
-        if(hint==0. || hint==4.){
+"""+stamp('300,803','0,951','1000,68')+stamp('628,34','hint<5.?329.:677.,hint<5.?70.*hint:80.+70.*(hint-5.)','345,69')+"""
+        // Guide.z is 0 for portrait, 1 for play and 2..3 during wind-up.
+        if(Guide.z>=2.){
+            float charge=saturate(Guide.z-2.);
+            float3 ink=float3(.085,.213,.216);
+            float3 hue=lerp(float3(.48,.94,.82),float3(1.,.79,.29),charge);
+            float2 bar=px-float2(800,766);
+            float2 capsule=float2(max(abs(bar.x)-128.,0.),bar.y);
+            float edge=length(capsule);
+            col=lerp(col,ink,1.-smoothstep(13.,15.,edge));
+            col=lerp(col,float3(.99,.88,.65),1.-smoothstep(.5,1.5,abs(edge-11.)));
+            col=lerp(col,hue,(1.-smoothstep(7.,8.,edge))*step(bar.x,270.*charge-135.));
+            float tick=abs(abs(bar.x)-45.);
+            col=lerp(col,ink,step(tick,1.3)*step(abs(bar.y),7.));
+            // Dotted bearing in projected ground space. The world mesh marks the endpoint.
+            float2 aim=float2(Guide.y,-Guide.x*.536)*1.08108;
+            float2 relative=px-float2(800,502);
+            float cursor=length((relative-aim)*float2(1.,1.86));
+            col=lerp(col,ink,.80*(1.-smoothstep(9.,12.,cursor)));
+            col=lerp(col,hue,1.-smoothstep(5.,7.,cursor));
+            float2 unitAim=normalize(aim+.0001);
+            float along=dot(relative,unitAim);
+            float side=dot(relative,float2(unitAim.y,-unitAim.x));
+            float bead=length(float2(frac((along-Clock*21.)/19.)-.5,side/19.))*19.;
+            float trail=step(64.,along)*step(along,length(aim)-37.);
+            col=lerp(col,ink,trail*(1.-smoothstep(3.,4.,bead)));
+            col=lerp(col,hue,trail*(1.-smoothstep(1.7,2.5,bead)));
+        }
+        if(hint==6.){
+            [unroll] for(int k=0;k<4;++k){
+                float angle=Clock*5.+1.5707963*k;
+                float2 halo=px-float2(800.+50.*cos(angle),352.+12.*sin(angle));
+                float star=pow(abs(halo.x),.60)+pow(abs(halo.y),.60);
+                col=lerp(col,float3(1.,.84,.26),1.-smoothstep(3.8,4.8,star));
+            }
+        }
+        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7.)){
             float2 aim=normalize(float2(Guide.y,-Guide.x*.536)+.000001);
             float2 r=px-float2(800,454)-aim*(117.+5.*sin(5.*Clock));
             float2 ar=float2(dot(r,aim),dot(r,float2(-aim.y,aim.x)));
@@ -81,5 +116,9 @@ if '-UIOnly' not in u.SystemLibrary.get_command_line():
         if sm.get_material(0)!=material:
             sm.set_material(0,material)
             save(sm)
-mat=f.finish('M_TrailInk',hud,f.code.replace('return max(col,0.);',ui))
+# Preserve small facial features around the tracked player at gameplay zoom.
+track=f.code.replace('float2 center=uv+', """
+float focus=1.-smoothstep(65.,147.,length((v-float2(.5,.505))*float2(1600.,900.)));
+float2 center=uv+""").replace('size*Tooth;', 'size*Tooth*(1.-.76*focus);').replace('),Strength);', '),Strength*(1.-.63*focus));')
+mat=f.finish('M_TrailInk',hud,track.replace('return max(col,0.);',ui))
 u.log('MEOW materials ready')
