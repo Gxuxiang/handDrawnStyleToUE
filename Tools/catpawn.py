@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from pawn import u, E, B, F, MPC, event_graph as courier
 
-import tabby, hunt
+import tabby, hunt, field_notes, flight
 BASE='/Game/Trail'
 PATH=BASE+'/BP_Kitten'
 # Butterfly anchors, including the flight height above the valley floor.
@@ -19,7 +19,7 @@ def animation():
     lines.extend(['(bind step (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.Sin` (* t 19.0)) 0.0 moving))',
                   '(bind bob (+ (* 85.0 leap) (* 3.0 (`KismetMathLibrary.Abs` step))))',
                   '(bind breathe (`KismetMathLibrary.Sin` (* t 3.4)))',
-                  '(bind flap (* 54.0 (`KismetMathLibrary.Sin` (* t 27.0))))',
+                  '@WINGS@',
                   '(bind hidden (or done (> (`self.SparkTime`) 0.82)))',
                   '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (`self.FlyZ`) hidden))',
                   '(bind flash (> (`self.SparkTime`) 0.32))'])
@@ -59,14 +59,18 @@ def event_graph():
         s=s.replace('@TARGET'+key+'@',value)
     s=s.replace('@SURFACE@',hunt.surface('endX','endY'))
     s=s.replace('@ROOFKEYS@',hunt.keyboard(roof=True))
+    s=s.replace('@FLIGHT@',flight.motion())
+    s=s.replace('@LOADNOTES@',field_notes.initialize()).replace('@UNLOCK@',field_notes.unlock())
+    s=s.replace('@BOOK@',field_notes.input_tick()).replace('@CHECKNOTES@',field_notes.checks()).replace('@TOUR@',field_notes.victory_check())
     s=s.replace('@ROUTE@',hunt.route())
     s=s.replace('@HINT@',hunt.hints()).replace('@SOLVE@',hunt.solve()).replace('@KEYS@',hunt.keyboard()).replace('@LEAPCHECK@',hunt.keyboard(True))
     return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
-            .replace('@ANIMATION@',animation()).replace('@MPC@',MPC)
+            .replace('@ANIMATION@',animation()).replace('@WINGS@',flight.wings()).replace('@MPC@',MPC)
             .replace('@CHASE@',BASE+'/Materials/MPC_Chase.MPC_Chase'))
 
 
 def build():
+    field_notes.make_save_class()
     if E.does_asset_exist(PATH):
         bp = u.load_asset(PATH)
     else:
@@ -123,7 +127,7 @@ def build():
         if name=='WindBlades':mesh.set_editor_property('relative_location',u.Vector(530,2915,242))
         mesh.set_mobility(u.ComponentMobility.MOVABLE)
         mesh.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
-        path = BASE + '/Meshes/SM_' + name
+        path = BASE + '/Meshes/SM_' + name + ('01' if name in ('WingL','WingR') else '')
         if E.does_asset_exist(path):
             mesh.set_static_mesh(u.load_asset(path))
     B.compile_blueprint(bp)

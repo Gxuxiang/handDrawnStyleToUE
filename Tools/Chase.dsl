@@ -1,16 +1,18 @@
 (event `Key|SpaceBar`
   (:`Pressed`
-    (if (and (and (== (`self.Winding`) false) (< (`self.FallSpeed`) 0.1)) (and (< (`self.StunLeft`) 0.001) (and (< (`self.Airtime`) -0.13) (and (< (`self.PawLeft`) -0.09) (and (< (`self.SparkTime`) 0.44) (< (`self.TagCount`) 5.5))))))
+    (if (and (and (== (`self.Reading`) false) (< (`self.BookAlpha`) 0.01)) (and (and (== (`self.Winding`) false) (< (`self.FallSpeed`) 0.1)) (and (< (`self.StunLeft`) 0.001) (and (< (`self.Airtime`) -0.13) (and (< (`self.PawLeft`) -0.09) (and (< (`self.SparkTime`) 0.44) (< (`self.TagCount`) 5.5)))))))
       (set `self.Winding` true)
       (set `self.HoldTime` 0.0)))
   (:`Released` (if (`self.Winding`) (set `self.TryPounce` true))))
 
 (event `Key|R`
-  (:`Pressed` (set `self.RestartTrail` true)))
+  (:`Pressed` (if (== (`self.Reading`) false) (set `self.RestartTrail` true))))
 (event `self.ReceiveBeginPlay`
   (bind options (`KismetSystemLibrary.GetCommandLine`))
   (set `self.TestRun` (`KismetSystemLibrary.ParseParam` options "TrailTest"))
+  @LOADNOTES@
   (set `self.RestartTrail` true)
+  @CHECKNOTES@
   (if (`KismetSystemLibrary.ParseParam` options "ValleyTwilight")
     (`KismetMaterialLibrary.SetScalarParameterValue` "@MPC@" "DuskTarget" 1.0)
     (`KismetMaterialLibrary.SetScalarParameterValue` "@MPC@" "SnowTarget" 1.0))
@@ -30,15 +32,23 @@
 (event `self.ReceiveTick`
   (params (DeltaSeconds))
   (bind frame (`KismetMathLibrary.FMin` DeltaSeconds 0.067))
+  (bind pc (`GameplayStatics.GetPlayerController` 0))
+  @BOOK@
+  ; Leave input and the journal ticking, freeze chase state and aim while reading.
+  (if (== browsing false)
+  (set `self.SimClock` (+ (`self.SimClock`) DeltaSeconds))
+  (bind t (`self.SimClock`))
   (set `self.ShotLeft` (`KismetMathLibrary.FMax` 0.0 (- (`self.ShotLeft`) frame)))
   (set `self.ShakeLeft` (`KismetMathLibrary.FMax` 0.0 (- (`self.ShakeLeft`) frame)))
   (bind cinematic (> (`self.ShotLeft`) 0.0))
   (bind dt (* frame (`KismetMathLibrary.SelectFloat` 0.10 1.0 (> (`self.ShotLeft`) 0.34))))
-  (bind pc (`GameplayStatics.GetPlayerController` 0))
-  (bind t (`KismetSystemLibrary.GetGameTimeInSeconds`))
+
   (if (`self.RestartTrail`)
     (set `self.RestartTrail` false)
     (set `self.TryPounce` false)
+    (set `self.VisibleSpecies` -1.0)
+    (set `self.EntryNotice` 0.0)
+    (set `self.FlightTime` 0.0)
     (set `self.TagCount` 0.0)
     (set `self.StampTime` 1.0)
     (set `self.ShotLeft` 0.0)
@@ -78,15 +88,7 @@
   (bind atZ @TARGETZ@)
   (bind elevated (> (`self.TagCount`) 0.5))
   (bind advanced (> (`self.TagCount`) 1.5))
-  (bind flutterScale (`KismetMathLibrary.SelectFloat` 0.43 1.0 elevated))
-  ; A meandering path, faster on later targets. A startled butterfly climbs and veers.
-  (bind panic (`KismetMathLibrary.Sin` (* 2.53 (`self.Alarm`))))
-  (bind beat (+ seed (* t (+ 1.0 (* 0.064 (`self.TagCount`))))))
-  (bind flutterX (+ (* 46.0 (`KismetMathLibrary.Sin` (* beat 1.46))) (* 16.0 (`KismetMathLibrary.Cos` (* beat 2.35)))))
-  (bind flutterY (+ (* 69.0 (`KismetMathLibrary.Cos` (* beat 1.20))) (* 19.0 (`KismetMathLibrary.Sin` (* beat 2.77)))))
-  (set `self.FlyX` (+ atX (* flutterScale flutterX) (* 58.0 panic)))
-  (set `self.FlyY` (+ atY (* flutterScale flutterY) (* 93.0 panic (`KismetMathLibrary.Cos` seed))))
-  (set `self.FlyZ` (+ atZ (* 113.0 panic) (* 10.0 (`KismetMathLibrary.Sin` (* t 4.0)))))
+  @FLIGHT@
   (bind tx (- (`self.FlyX`) (.x pos)))
   (bind ty (- (`self.FlyY`) (.y pos)))
   (bind distance (`KismetMathLibrary.Sqrt` (+ (* tx tx) (* ty ty))))
@@ -198,7 +200,7 @@
   (bind settleFeet (and (> footing 40.0) (> (`self.Airtime`) -0.15)))
   (bind gait (and (and moving (== settleFeet false)) (and free (== charging false))))
   (bind pace (`KismetMathLibrary.SelectFloat` 442.0 (`KismetMathLibrary.SelectFloat` 89.0 166.0 slow) fast))
-  (if (and (and gait fast) (and (and (< distance 274.0) (== climb false)) (and (< (`self.FrightLock`) 0.01) (< (`self.SparkTime`) 0.25))))
+  (if (and (and gait fast) (and (and (< distance scareRadius) (== climb false)) (and (< (`self.FrightLock`) 0.01) (< (`self.SparkTime`) 0.25))))
     (set `self.Alarm` 1.24)
     (set `self.FrightLock` 2.32)
     (`KismetSystemLibrary.PrintString` "HUNT FLEE" false true))
@@ -225,8 +227,8 @@
   (bind pawHit (and (and (> (`self.PawLeft`) 0.202) (< (`self.PawLeft`) pawReach)) (and near (> pawArc (- (* distance 0.52) 16.0)))))
   (bind padX (- tx (* 27.0 (`self.AimX`))))
   (bind padY (- ty (* 27.0 (`self.AimY`))))
-  (bind closeEnough (< (+ (* padX padX) (* padY padY)) 4225.0))
-  (bind heightHit (< (`KismetMathLibrary.Abs` (- (+ (.z pos) 48.0) (`self.FlyZ`))) 48.0))
+  (bind closeEnough (< (+ (* padX padX) (* padY padY)) (* catchRadius catchRadius)))
+  (bind heightHit (< (`KismetMathLibrary.Abs` (- (+ (.z pos) 48.0) (`self.FlyZ`))) catchHeight))
   (bind allowed (>= (+ (`self.StartZ`) 2.0) needZ))
   (bind jumpHit (and (and flying (< (`self.Airtime`) 0.405)) (and (and heightHit allowed) (and closeEnough (< (`self.Alarm`) 0.67)))))
   (if (and (and (== done false) (== (`self.ScoredLeap`) false)) (or pawHit jumpHit))
@@ -238,6 +240,8 @@
     (set `self.BurstX` (`self.FlyX`))
     (set `self.BurstY` (`self.FlyY`))
     (set `self.TagCount` (+ (`self.TagCount`) 1.0))
+    (set `self.FlightTime` 0.0)
+    @UNLOCK@
     (set `self.Alarm` 0.0)
     (set `self.FrightLock` 0.0)
     (set `self.SparkTime` 1.15)
@@ -275,7 +279,9 @@
   (bind hint @HINT@)
   (bind aiming (and charging (== canTap false)))
   (if (== cinematic false)
+    (set `self.EntryNotice` (`KismetMathLibrary.FMax` 0.0 (- (`self.EntryNotice`) (* 0.45 frame))))
     (set `self.StampTime` (`KismetMathLibrary.FMin` 1.0 (+ (`self.StampTime`) (* 1.333333 frame)))))
+  (`KismetMaterialLibrary.SetScalarParameterValue` "@CHASE@" "NewEntry" (`self.EntryNotice`))
   (`KismetMaterialLibrary.SetScalarParameterValue` "@CHASE@" "StampTime" (`self.StampTime`))
   (`KismetMaterialLibrary.SetVectorParameterValue` "@CHASE@" "Trajectory" (`KismetMathLibrary.MakeColor` (- (.z pos) (`self.CameraFloor`)) (- (`self.AimZ`) (.z pos)) power 1.0))
   (`KismetMaterialLibrary.SetVectorParameterValue` "@CHASE@" "Progress" (`KismetMathLibrary.MakeColor` (`self.TagCount`) (`self.RunTime`) hint 1.0))
@@ -286,10 +292,11 @@
     (`KismetSystemLibrary.PrintString` "TRAIL WON" false true)
     (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot")
     (set `self.TestRun` false)
+    @TOUR@
     (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.+key R 1")
     (`KismetSystemLibrary.Delay` 0.45)
     (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.-key R")
     (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot")
     (`KismetSystemLibrary.Delay` 0.25)
     (`KismetSystemLibrary.ExecuteConsoleCommand` "Quit"))
-  @WEATHER@)
+  @WEATHER@))

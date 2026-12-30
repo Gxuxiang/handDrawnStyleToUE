@@ -159,13 +159,13 @@ $source = (Resolve-Path .\Tools\palette.py).Path
 - 按东西岸各四段生成树与草，留出两岸的交通过道。`Tools/art/trail.py` 里的 `plant()` 收集根部落点并输出 `T_TrailRoots`。如果只扩大草坪模型却仍用原版密度图，邮局旁的树影会在外圈重复。
 - `Tools/trail_materials.py` 为新地图单独生成 `M_Meadow` 和 `M_Grass`。两者把根部图的世界覆盖宽度从 4096 改成 10240 cm，重新生成密度图时让生成端覆盖范围与材质分母保持一致。场景噪声和风的波长沿用原值，保持草叶笔触尺寸和阵风速度。
 - 风车的旋转部分独立成 `SM_WindBlades`，原点就是轮毂。蓝图把轮毂锁在世界坐标 (530, 2460, 242)，每秒转动 27°。调风车位置时同时修改轮毂和塔身。
-- 小猫采用 `M_Enamel`，轮廓主要靠耳朵、白爪、额纹、领巾和尾尖。蓝蝴蝶与暖黄草地形成色相反差，亮色光点指示飞行位置。界面在手绘后处理完成后叠加，字形与按键图标不会被纸纹扭曲。
+- 当前小猫使用第 12 节的绒毛材质。蝴蝶用 `M_Enamel` 显示顶点绘色，翅缘的深色和亮色斑点让暖色翅膀在黄草地上也能辨认。界面在手绘后处理完成后叠加，字形与按键图标不会被纸纹扭曲。
 
 ### 追逐如何运作
 
-1. `Tools/catpawn.py` 将 `TARGETS` 里的六组 UE 世界坐标写入蓝图。横向和纵深各叠一组不同频率的正弦运动。两片翅膀绕身体反向转动。导航按镜头投影压缩纵深分量，隔河时先指向桥面。
+1. `Tools/catpawn.py` 将 `TARGETS` 里的六组 UE 世界坐标写入蓝图。`Tools/flight.py` 为每种蝴蝶定义独立的轨迹和扑中范围。两片翅膀绕身体反向转动。导航按镜头投影压缩纵深分量，隔河时先指向桥面。
 2. 根据按键和距离选择走、跑或潜行。地面移动、蓄力和攻击的输入分别处理。蓄力阶段允许原地瞄准，松开后锁定方向和距离。具体参数见第 13 节。
-3. 近身左右爪与飞扑各有独立判定时段。每次出手至多得一分。第六次命中冻结计时，R 恢复出生位置与零进度。
+3. 近身左右爪与飞扑各有独立判定时段。每次出手至多得一分。第六次命中冻结计时，R 恢复出生位置并清空本局计分，图鉴单独保存。
 4. `MPC_Chase.Progress` 的 RGB 分别传递命中数、秒数、提示状态。`Guide` 的前两通道传递方向，第三通道控制 HUD 可见性和蓄力进度。`M_TrailInk` 用这些值从 `T_TrailUI` 截取图标、数字和中文提示。界面按 16∶9 设计，计时面板最多显示 999 秒。
 
 [扑中瞬间](Preview/Pounce.png) · [终点结算](Preview/Win.png)
@@ -184,13 +184,16 @@ function Invoke-TrailBuild([string]$scriptName, [string[]]$flags) {
 }
 python .\Tools\art\trail.py
 python .\Tools\art\scoreboard.py
+python .\Tools\art\species.py
+python .\Tools\art\album.py
+Invoke-TrailBuild bake_species @('-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild bake @('-Trail','-RefreshMeshes','-NullRHI')
 Invoke-TrailBuild trail_materials @('-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild catpawn @('-NullRHI')
 Invoke-TrailBuild trail_stage @('-Restage','-AllowCommandletRendering','-RenderOffscreen')
 ~~~
 
-`-Restage` 会移除并重建带 ButterflyTrail 标签的演示对象。手动布置的物体不要沿用这个标签。只改 UI 时，重画 scoreboard 图集后在材质步骤额外传入 `-UIOnly` 即可。
+`-Restage` 会移除并重建带 ButterflyTrail 标签的演示对象。手动布置的物体不要沿用这个标签。只改 UI 时，按需要重画 scoreboard 或 album 图集后在材质步骤额外传入 `-UIOnly` 即可。
 
 以下两次测试会自动退出。第一轮以模拟按键测试短扑、蓄力、撞石、撞钟楼、惊飞和重开。第二轮让小猫自动追踪目标，检查完整路线。查看 `Saved/Logs` 日志，第二轮应出现六条 `TRAIL CAUGHT` 和一条 `TRAIL WON`，随后出现 `TRAIL RESET`。在 `Saved/Screenshots/WindowsEditor` 里检查计分、提示和重开后的画面。正常游玩无需这些参数。
 
@@ -253,8 +256,8 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 按下空格时先检查行动锁定和恢复时间。按住后小猫留在原地，方向键调整瞄准方向，不再自动跟踪远处的蝴蝶。蓄力条显示力度，地面圆圈预览无阻挡时的落点。放开时只选择一种动作。
 
 - **挥爪**　蝴蝶低飞、水平距离小于 104 cm 且按住不足 0.225 秒时，小猫转向蝴蝶，交替使用左右爪。两个 0.7667 秒的动画映射到半秒内。左爪在动作约 0.156～0.298 秒判定，右爪约 0.183～0.298 秒。判定时再次检查距离、方向和蝴蝶是否已飞高。
-- **飞扑**　其他情况下，位移为 `102 + 322 × clamp(按住秒数 / 1.12, 0, 1)` cm。松开时锁定方向和位移，在 0.52 秒内走完整段，末帧只消耗剩余时间。起跳约 0.115 秒后，在小猫中心前方 27 cm、脚底上方 48 cm 的位置检查蝴蝶，水平容差 65 cm，竖直容差 48 cm。跳得过远或起跳太晚都会扑空。每次出手只能得一分。
-- **蝴蝶反应**　六个目标的基础飞行速度逐步增加。冲刺进入 274 cm 内会惊飞蝴蝶。近处扑空也会惊动它，短时间内它会侧飞并抬高。等蝴蝶回落再拍，或者提前瞄准下一个落点。
+- **飞扑**　其他情况下，位移为 `102 + 322 × clamp(按住秒数 / 1.12, 0, 1)` cm。松开时锁定方向和位移，在 0.52 秒内走完整段，末帧只消耗剩余时间。起跳约 0.115 秒后，在小猫中心前方 27 cm、脚底上方 48 cm 的位置检查蝴蝶，水平和竖直容差由品种决定，详见第 14 节。跳得过远或起跳太晚都会扑空。每次出手只能得一分。
+- **蝴蝶反应**　六个目标的飞行周期逐步缩短。冲刺进入对应的警戒范围会惊飞蝴蝶。近处扑空也会惊动它，短时间内它会侧飞并抬高。等蝴蝶回落再拍，或者提前瞄准下一个落点。
 - **撞击**　`Tools/art/hunt_rocks.py` 记录 11 处苔石的中心与半径，生成地景和角色移动边界时使用同一组数字。`Tools/hunt.py` 按两个轴分别计算可行位置。碰到石头和钟楼、邮局、风车塔基的阻挡范围时，未命中的飞扑会中止，小猫反弹并进入 1.35 秒的眩晕，头上出现旋转星星。普通移动和河岸限位不触发眩晕。阻挡范围为固定二维近似，移动建筑后需要同步更新。
 
 ### 从场景道具到可行走的瓦面
@@ -284,7 +287,7 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 
 `Tools/art/scoreboard.py` 用 2 倍分辨率绘制撕边纸、胶带、进度贴纸、怀表、蓄力条、22 条提示和结算明信片。`Tools/trail_materials.py` 通过后处理材质按当前状态采样 `T_TrailUI`。屏幕空间按 1600 × 900 换算，导航箭头和眩晕星星扣除角色相对镜头的实际高度差。
 
-[可编辑的 Rive 工程](Tools/rive/README.md) 包含 `Flutter.rml` 和 `Stamp.rml`。Rive 官方 CLI 计算关键帧和状态机，在两种纯色背景上离线渲染，由 `bake.cjs` 恢复透明度并排成两张 8 × 8 的 RGBA 图集。每张 1024 × 1024，每格 128 × 128。UE 不需要插件。运行时不解析 `.riv`，也不会随 RML 修改自动更新。
+[可编辑的 Rive 工程](Tools/rive/README.md) 中，`Journal` 子项目包含 `Flutter.rml` 和 `Stamp.rml`，图鉴的 `Album` 子项目见第 14 节。Rive 官方 CLI 计算关键帧和状态机，在两种纯色背景上离线渲染，由 `bake.cjs` 恢复透明度并排成两张 8 × 8 的 RGBA 图集。每张 1024 × 1024，每格 128 × 128。UE 不需要插件。运行时不解析 `.riv`，也不会随 RML 修改自动更新。
 
 - `Clock` 取两秒循环的小数进度，乘以 64 并向下取整，从 `T_JournalFlutter` 取出扇翅帧。
 - 捕获时蓝图重置 `MPC_Chase.StampTime`。高空特写结束后再计时，约 0.75 秒从 0 走到 1。材质按进度取出 `T_JournalStamp` 的红圈与星芒，停在第 63 帧。这样特写不会挡住盖章。
@@ -297,6 +300,9 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 ~~~powershell
 python .\Tools\art\hunt_rocks.py
 python .\Tools\art\scoreboard.py
+python .\Tools\art\species.py
+python .\Tools\art\album.py
+Invoke-TrailBuild bake_species @('-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild hunt_field @('-Trail','-Hunt','-RefreshMeshes','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild trail_materials @('-UIOnly','-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild tabby_anim @('-NullRHI')
@@ -304,3 +310,48 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 ~~~
 
 以第 11 节的 30 fps 固定步长启动。`-HuntLeap` 模拟按住 A 和空格后放开，检查飞扑命中。`-TrailKeys` 检查不同蓄力距离、撞晕、恢复、惊飞与重开。`-RoofKeys` 使用模拟键盘从出生点过桥，借助矮栅栏和邮筒登上邮局，再走下屋檐。`-TrailTest` 依次测试挥爪、平地飞扑、苔石、野餐地围栏、钟楼、过桥、邮筒和邮局屋脊，捕获六个目标后重开。测试会自动退出。普通启动不会自动控制小猫。
+
+## 14　给每种蝴蝶留一页手账
+
+[实机翻页和贴纸](Preview/FieldNotes.mp4) · [捕捉晴空闪蝶](Preview/SkyButterfly.png) · [金羽燕蝶标本](Preview/FieldNotes.png)
+
+### 让现场和图鉴里的蝴蝶相互对应
+
+`Tools/art/species.py` 用一套轮廓和斑纹数据同时生成左右翅网格与俯视插画。先用多边形勾出前翅、后翅、凹边和尾突，再画深色翅缘、翅脉和眼斑。网格保留翅根作为旋转轴，`Tools/bake_species.py` 将顶点色和三角形导入 `/Game/Trail/Meshes/SM_WingL01` 至 `SM_WingR06`。场景里只需要左右两个翅膀组件。命中时先保持当前品种，等特写结束、蝴蝶隐去时再换网格，避免镜头里突然变色。
+
+六张 768 × 640 的插画保存在 `Tools/art/species/`。`Tools/art/album.py` 将每张图的透明轮廓向外扩出一圈米白纸边，合成 `T_AlbumSpecies`。书脊、纸页和标签来自 `T_AlbumBook`。`T_AlbumNotes` 放各页中文、轨迹线、星级、捕获建议和按键条。改名或修改线索时编辑 `FAUNA`，保持与 `TARGETS` 和 `PROFILE` 的顺序一致。
+
+### 通过轨迹给玩家可观察的机会
+
+在 `Tools/flight.py` 的 `motion()` 内用当前蝴蝶的飞行时间计算相位。每次捕获重置相位。基础轨迹叠加受惊时的侧移和抬升，翅膀另有独立的扇动频率和振幅。下表中的距离单位为 cm，容差从飞扑时的爪尖判定点量起。
+
+| 品种 | 周期（秒） | 水平容差 | 高度容差 | 冲刺惊飞距离 | 可观察的动作 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 薄荷粉蝶 | 5.30 | 72 | 54 | 248 | 沿低矮的椭圆慢慢兜圈，练习潜行挥爪 |
+| 蜜橘斑蝶 | 4.70 | 65 | 50 | 270 | 高度随横向位置起伏，来回经过相同的波谷 |
+| 晴空闪蝶 | 3.65 | 60 | 46 | 284 | 纵深和高度是横向频率的两倍，路线交叉成横向 8 字 |
+| 蔷薇凤蝶 | 3.18 | 55 | 43 | 300 | 折返前短暂停留，在栅栏上瞄准端点 |
+| 暮紫眼蝶 | 2.92 | 50 | 39 | 314 | 盘旋半径随高度改变，在下旋时靠近瓦脊 |
+| 金羽燕蝶 | 2.60 | 46 | 36 | 332 | 掠过屋顶后减速，扇翅幅度收小，短暂滑翔 |
+
+### 打开、翻页和贴上标本
+
+1. `Tools/field_notes.py` 生成 `BP_FieldNotes` 存档类和 `BP_Kitten` 的阅读逻辑。`TagCount` 只统计本局，`FoundCount` 保存历史最多收录数量。当前路线依次解锁，前 N 页即为已收录的品种。若将来允许任意顺序捕捉，需要改存品种 ID 集合。
+2. 每次第一次捕获某个品种，蓝图写入 `WindbellFieldNotes` 存档槽，通过 `MPC_Chase.NewEntry` 显示提示，打开时定位到刚捕获的蝴蝶。按 B 取消当前蓄力，暂停追逐与本局计时。图鉴继续接收按键和动画时间。A、D 或左右键只在翻页结束后开始下一次翻页，不会翻过首尾页。
+3. `Album` 向材质传入打开进度、当前页和收录数，`Leaf` 传入方向、翻页进度和贴纸进度。`Tools/album_hud.py` 将纸面、图文和动画分层合成到 `M_TrailInk`。打开约 0.24 秒。翻页约 0.8 秒，`Page.rml` 的 32 帧纸张动画沿书脊镜像即可反向播放。在纸张盖住两边的第 3 和第 28 帧分别切换内容。
+4. 翻页结束后，用 `Spark.rml` 的 1 秒时间轴播放贴纸滑入、触纸回弹和星光。Rive CLI 离线采样的 `StickerMotion.json` 记录位置、角度和双轴缩放。材质给六张不同标本套用同一段运动。按空格重播。未收录的页保留深色剪影、问号和右页线索，不播放贴纸。
+
+修改 Rive 动画后先按 [Rive 重建说明](Tools/rive/README.md) 重新采样，再执行第 13 节的 `trail_materials` 命令。只改飞行参数或按键时仅需重建 `catpawn`。只改图鉴文字时运行 `python .\Tools\art\album.py` 后重新导入 UI 贴图。
+
+### 独立存档回归测试
+
+下面的命令使用第 11 节的 `$editor`、`$project` 和 `$gameArgs`。第一个测试预留 75 秒用于追逐和逐页翻阅。测试槽为 `WindbellFieldNotes_Automation`，不会覆盖玩家的 `WindbellFieldNotes`。按顺序运行可以对比收录前后。
+
+~~~powershell
+& $editor $project @gameArgs -FreshGuide -log=EmptyNotes.log
+$notesArgs = @($gameArgs | Where-Object { $_ -notlike '-benchmarkseconds=*' }) + '-benchmarkseconds=75'
+& $editor $project @notesArgs -TrailTest -NotesTour -log=CollectNotes.log
+& $editor $project @gameArgs -ReadNotes -log=ReadNotes.log
+~~~
+
+空白测试应显示问号，第一页向前翻和未收录页的空格都应无效。完整路线应有六次 `NOTES DISCOVERED` 和六次 `NOTES SAVED`，随后依次检查翻页、贴纸重播和重开。重新启动后 `NOTES LOADED` 的下一行为 `6.0`，本局计分仍从 0 开始。

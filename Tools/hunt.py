@@ -6,8 +6,8 @@ def members(bp):
     B=u.BlueprintEditorLibrary
     B.compile_blueprint(bp)
     defaults=u.get_default_object(B.generated_class(bp))
-    for typ,names in [('bool','Winding BlockX BlockY Mounted TestKeys'),
-                      ('double','AimX AimY HoldTime StunLeft PawLeft PawSide Alarm FrightLock CandidateX CandidateY '
+    for typ,names in [('string','NoteSlot'),('bool','BookHeld PasteHeld NextHeld BackHeld Reading Trial Tour FreshGuide Winding BlockX BlockY Mounted TestKeys'),
+                      ('double','SimClock FlightTime VisibleSpecies FoundCount EntryNotice Sheet BookAlpha Direction TurnPct PastePct AimX AimY HoldTime StunLeft PawLeft PawSide Alarm FrightLock CandidateX CandidateY '
                                 'FlyZ BurstZ StandZ StartZ LandZ AimZ Lift StepZ SurfaceZ FallSpeed '
                                 'CameraFloor ShotLeft ShakeLeft RouteX RouteY RouteHint StampTime AimEndX AimEndY')]:
         for name in names.split():

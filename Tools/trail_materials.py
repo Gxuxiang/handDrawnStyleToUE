@@ -11,15 +11,16 @@ if not lib.does_asset_exist(path):
     setp(m,vector_parameters=[setp(u.CollectionVectorParameter(),parameter_name=k,default_value=u.LinearColor(0,0,0,0)) for k in ['Progress','Guide']])
     save(m)
 m=lib.load_asset(path)
-params=list(m.get_editor_property('vector_parameters'))
-if not any(str(c.get_editor_property('parameter_name'))=='Trajectory' for c in params):
-    params.append(setp(u.CollectionVectorParameter(),parameter_name='Trajectory',default_value=u.LinearColor(0,0,0,0)))
-    setp(m,vector_parameters=params)
-    save(m)
+vectors=list(m.get_editor_property('vector_parameters'))
 scalars=list(m.get_editor_property('scalar_parameters'))
-if not any(str(c.get_editor_property('parameter_name'))=='StampTime' for c in scalars):
-    scalars.append(setp(u.CollectionScalarParameter(),parameter_name='StampTime',default_value=1.))
-    setp(m,scalar_parameters=scalars)
+for name in ['Trajectory','Album','Leaf']:
+    if not any(str(c.get_editor_property('parameter_name'))==name for c in vectors):
+        vectors.append(setp(u.CollectionVectorParameter(),parameter_name=name,default_value=u.LinearColor(0,0,0,0)))
+for name,value in [('StampTime',1.),('NewEntry',0.)]:
+    if not any(str(c.get_editor_property('parameter_name'))==name for c in scalars):
+        scalars.append(setp(u.CollectionScalarParameter(),parameter_name=name,default_value=value))
+if len(vectors)!=len(m.get_editor_property('vector_parameters')) or len(scalars)!=len(m.get_editor_property('scalar_parameters')):
+    setp(m,vector_parameters=vectors,scalar_parameters=scalars)
     save(m)
 
 def tex(name,ui=False,source='art'):
@@ -35,7 +36,8 @@ def tex(name,ui=False,source='art'):
     return a
 
 def hud(node):
-    return dict(Badges=node('TextureObject',-1100,840,texture=tex('T_TrailUI',True),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR),
+    return dict(**album_hud.inputs(node,tex,m,u),
+             Badges=node('TextureObject',-1100,840,texture=tex('T_TrailUI',True),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR),
              Progress=node('CollectionParameter',-1100,1040,collection=m,parameter_name='Progress'),
              Guide=node('CollectionParameter',-1100,1220,collection=m,parameter_name='Guide'),
              Arc=node('CollectionParameter',-1100,1390,collection=m,parameter_name='Trajectory'),
@@ -69,7 +71,7 @@ def rive_sheet(name,center,diameter,frame):
 """
 
 ui="""
-if(Guide.z>.5){
+if(Guide.z>.5 && Album.x<=.001){
     float2 px=v*float2(1600,900);
     float points=clamp(round(Progress.x),0.,6.);
     float secs=clamp(floor(Progress.y),0.,999.);
@@ -99,8 +101,9 @@ if(Guide.z>.5){
         float n=fmod(floor(secs/pow(10.,2.-digit)),10.);
 """+stamp('(victory?772.:1446.)+22.*digit,victory?508.:39.','620.+n*30.,0','30,42')+"""
     }
+    // JOURNAL_BADGE
     if(!victory){
-"""+stamp('288,807','0,940','1024,84')+stamp('635,19','330.*floor(hint/11.),120.+74.*fmod(hint,11.)','330,74')+"""
+"""+stamp('220,807','0,940','1024,84')+stamp('635,19','330.*floor(hint/11.),120.+74.*fmod(hint,11.)','330,74')+"""
         // Guide.z is 0 for portrait, 1 for play and 2..3 during wind-up.
         if(Guide.z>=2.){
             float charge=saturate(Guide.z-2.);
@@ -154,7 +157,7 @@ if(Guide.z>.5){
 }
 return max(col,0.);
 """
-if '-UIOnly' not in u.SystemLibrary.get_command_line():
+if '-UIOnly' not in u.SystemLibrary.get_command_line() and '-AlbumParamsOnly' not in u.SystemLibrary.get_command_line():
     p.ground=p.ground.replace('/4096.','/10240.')
     r=tex('T_TrailRoots')
     for fam in ['Grass','Meadow']:
@@ -173,5 +176,8 @@ if '-UIOnly' not in u.SystemLibrary.get_command_line():
 track=f.code.replace('float2 center=uv+', """
 float focus=1.-smoothstep(65.,147.,length((v-float2(.5,.505))*float2(1600.,900.)));
 float2 center=uv+""").replace('size*Tooth;', 'size*Tooth*(1.-.76*focus);').replace('),Strength);', '),Strength*(1.-.63*focus));')
-mat=f.finish('M_TrailInk',hud,track.replace('return max(col,0.);',ui))
+if '-AlbumParamsOnly' not in u.SystemLibrary.get_command_line():
+    import album_hud
+    ui=album_hud.spread()+ui.replace('// JOURNAL_BADGE',album_hud.gameplay())
+    mat=f.finish('M_TrailInk',hud,track.replace('return max(col,0.);',ui))
 u.log('MEOW materials ready')

@@ -59,7 +59,7 @@ def adapt(s):
   (bind hint """).replace('(`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming)', '(`KismetMathLibrary.SelectFloat` 0.0 (`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming) (or closeUp cinematic))')
     s=s.replace('-2200.0 0.0 (- (+ 1450.0 (`self.CameraFloor`)) (.z pos))','-2200.0 (+ shakeY (* 9.0 focus (`self.AimY`))) (+ 54.0 (* 2200.0 (`KismetMathLibrary.DegTan` elevation)) floorOffset shakeZ)')
     start=s.index('(bind step ')
-    s=s[:start]+s[s.index('(bind flap ',start):]
+    s=s[:start]+s[s.index('; Species wing swap',start):]
     start=s.index('(`SceneComponent.K2_SetRelativeLocation` (`self.Heading`)')
     s=s[:start]+s[s.index('(`SceneComponent.K2_SetWorldLocation` (`self.Flutter`)',start):]
     # Keep the simulation authoritative: use explicit sequence times for both halves.

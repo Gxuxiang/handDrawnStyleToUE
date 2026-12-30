@@ -344,4 +344,5 @@ for x, w, k, label, lw in [(84,68,'WASD','走动',39), (211,63,'Shift','跑步',
     text(x+w/2+8+lw/2,40,label,18,ink)
 flower(965, 40, 1.12)
 finish(0, 940)
-atlas.save(Path(__file__).with_name('T_TrailUI.png'))
+if __name__ == '__main__':
+    atlas.save(Path(__file__).with_name('T_TrailUI.png'))
