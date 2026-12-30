@@ -24,7 +24,14 @@ def animation():
                   '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (`self.FlyZ`) hidden))',
                   '(bind flash (> (`self.SparkTime`) 0.32))'])
     lines.append('(bind linger (> (`self.ShotLeft`) 0.43))')
-    move('MeadowCamera','-2200.0','0.0','(- (+ 1450.0 (`self.CameraFloor`)) (.z pos))')
+    if tabby.installed():
+        move('MeadowCamera',f'(* -{tabby.DISTANCE} (`KismetMathLibrary.DegCos` elevation))',
+             '(+ shakeY (* 9.0 focus (`self.AimY`)))',
+             f'(+ 54.0 (* {tabby.DISTANCE} (`KismetMathLibrary.DegSin` elevation)) floorOffset shakeZ)')
+    else:
+        angle=tabby.math.radians(tabby.PITCH)
+        move('MeadowCamera',str(-tabby.DISTANCE*tabby.math.cos(angle)),'0.0',
+             f'(- (+ {54+tabby.DISTANCE*tabby.math.sin(angle)} (`self.CameraFloor`)) (.z pos))')
     move('Heading','0.0','0.0','(* 3.0 (`KismetMathLibrary.Abs` step))')
     move('CatHead','(* -7.0 leap)','0.0','(* 1.6 breathe)')
     turn('CatHead','(* 3.0 breathe)')
@@ -57,6 +64,7 @@ def event_graph():
         for i in reversed(range(len(TARGETS)-1)):
             value=f'(`KismetMathLibrary.SelectFloat` {float(TARGETS[i][axis])} {value} (< (`self.TagCount`) {i}.5))'
         s=s.replace('@TARGET'+key+'@',value)
+    s=s.replace('@FORECAST@',flock.forecast())
     s=s.replace('@SURFACE@',hunt.surface('endX','endY'))
     s=s.replace('@ROOFKEYS@',hunt.keyboard(roof=True))
     s=s.replace('@SCATTER@',flock.scatter()).replace('@FLIGHT@',flock.tick()).replace('@CAPTURE@',flock.capture())
@@ -106,13 +114,7 @@ def build():
 
     component('Heading', u.SceneComponent, root)
     camera = component('MeadowCamera', u.CameraComponent, root)
-    camera.set_editor_properties(dict(
-        relative_location=u.Vector(-2200,0,1450), relative_rotation=u.Rotator(pitch=-32.4,yaw=0,roll=0),
-        projection_mode=u.CameraProjectionMode.ORTHOGRAPHIC, ortho_width=1480,
-        auto_calculate_ortho_planes=False, update_ortho_planes=False,
-        ortho_near_clip_plane=5, ortho_far_clip_plane=6800,
-        use_pawn_control_rotation=False, absolute_rotation=True, auto_activate=True,
-        constrain_aspect_ratio=True, aspect_ratio=16.0/9))
+    tabby.camera_defaults(camera)
     component('Flutter',u.SceneComponent,root)
     bundled=tabby.installed()
     if bundled:tabby.rig(bp,named,component)
@@ -151,8 +153,7 @@ def build():
             parent_name = F.get_variable_name(F.get_data(F.get_parent_handle(data)))
             u.log('KITTEN hierarchy %s parent=%s' % (F.get_variable_name(data),parent_name))
             if isinstance(obj,u.CameraComponent):
-                u.log('KITTEN lens %s %s %s' % (obj.relative_location,obj.relative_rotation,obj.ortho_width))
-                u.log('KITTEN clipping auto=%s update=%s near=%s far=%s' % (obj.auto_calculate_ortho_planes,obj.update_ortho_planes,obj.ortho_near_clip_plane,obj.ortho_far_clip_plane))
+                u.log('KITTEN lens %s %s %s FOV=%s' % (obj.relative_location,obj.relative_rotation,obj.projection_mode,obj.field_of_view))
             if isinstance(obj,u.StaticMeshComponent):
                 u.log('KITTEN mesh %s' % obj.static_mesh)
     u.log('KITTEN SAVED '+str(cls))

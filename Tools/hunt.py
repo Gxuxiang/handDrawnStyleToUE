@@ -3,12 +3,16 @@ from art.hunt_rocks import ROCKS, ORCHARD
 import unreal as u
 import chapters
 
+# The campaign and garden pawns share the collision and gravity graph.
+RECOVERY_FIELDS = 'ClearX ClearY ClearZ BackoffLeft'
+
+
 def members(bp):
     B=u.BlueprintEditorLibrary
     B.compile_blueprint(bp)
     defaults=u.get_default_object(B.generated_class(bp))
-    for typ,names in [('double',chapters.FLAGS+' '+chapters.DBLS+' '+chapters.slot_fields()), ('bool',chapters.BOOL),('string','NoteSlot'),('bool','BookHeld PasteHeld NextHeld BackHeld Reading Trial Tour FreshGuide Winding BlockX BlockY Mounted TestKeys'),
-                      ('double','SimClock FlightTime VisibleSpecies FoundCount EntryNotice Sheet BookAlpha Direction TurnPct PastePct AimX AimY HoldTime StunLeft PawLeft PawSide Alarm FrightLock CandidateX CandidateY '
+    for typ,names in [('double',RECOVERY_FIELDS+' '+chapters.FLAGS+' '+chapters.DBLS+' '+chapters.slot_fields()), ('bool',chapters.BOOL),('string','NoteSlot'),('bool','BookHeld PasteHeld NextHeld BackHeld Reading Trial Tour FreshGuide Winding BlockX BlockY Mounted TestKeys'),
+                      ('double','SimClock FlightTime VisibleSpecies FoundCount EntryNotice Sheet BookAlpha Direction TurnPct PastePct AimX AimY AimYaw TurnAge AimKeys HoldTime StunLeft PawLeft PawSide Alarm FrightLock CandidateX CandidateY '
                                 'FlyZ BurstZ StandZ StartZ LandZ AimZ Lift StepZ SurfaceZ FallSpeed '
                                 'CameraFloor ShotLeft ShakeLeft RouteX RouteY RouteHint StampTime AimEndX AimEndY')]:
         for name in names.split():
@@ -120,27 +124,51 @@ def solve():
   (bind wall (> floorZ (+ (`KismetMathLibrary.SelectFloat` 39.0 14.0 (> footing 195.0)) (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.FMax` zArc (`self.LandZ`)) footing flying))))
   (bind hitWall (or wall (or (`self.BlockX`) (`self.BlockY`))))
   (if (and flying hitWall)
+    ; The previous arc sample may be ABOVE the obstacle's footprint. Rewind
+    ; horizontally to the last clear support, keeping the actual Z and gravity.
     (set `self.Airtime` -0.22)
+    (set `self.BackoffLeft` 0.12)
+    (set `self.AirClaw` 0.0)
+    (set `self.Linked` false)
+    (set `self.Mounted` false)
     (if (== (`self.ScoredLeap`) false)
       (set `self.StunLeft` 1.35)
       (set `self.ShakeLeft` 0.30)
       (`KismetSystemLibrary.PrintString` "HUNT STUN" false true)))
-  (if (== wall false)
-    (if flying
-      (`self.K2_SetActorLocation` (`KismetMathLibrary.MakeVector` nx ny zArc) false false)
-      (if (<= (`self.Airtime`) dt)
-        (set `self.StandZ` floorZ)
-        (set `self.Mounted` (> floorZ 40.0))
-        (if (`self.Mounted`)
-          (`KismetSystemLibrary.PrintString` "TRAIL PERCH" false true)
-          (`KismetSystemLibrary.PrintString` (`KismetStringLibrary.Conv_DoubleToString` floorZ) false true))))
-    (if (== flying false)
+  (if flying
+    ; Never bookmark the top of an obstacle we are trying to clear. Store
+    ; resolved coordinates before moving because position binds are live.
+    (if (and (<= floorZ (+ (`self.LandZ`) 14.0)) (<= floorZ zArc))
+      (set `self.ClearX` nx)
+      (set `self.ClearY` ny)
+      (set `self.ClearZ` floorZ))
+    (`self.K2_SetActorLocation` (`KismetMathLibrary.MakeVector` nx ny zArc) false false)
+    (if (<= (`self.Airtime`) dt)
       (set `self.StandZ` floorZ)
-      (set `self.FallSpeed` (+ (`self.FallSpeed`) (* dt 3400.0)))
-      (bind descend (`KismetMathLibrary.SelectFloat` floorZ (`KismetMathLibrary.FMax` floorZ (- (.z pos) (* dt (`self.FallSpeed`)))) (and (> floorZ 194.0) (< (- (.z pos) floorZ) 40.0))))
-      (`self.K2_SetActorLocation` (`KismetMathLibrary.MakeVector` nx ny descend) false false)
-      (if (<= (.z pos) (+ floorZ 0.1))
-        (set `self.FallSpeed` 0.0))))
+      (set `self.Mounted` (> floorZ 40.0))
+      (if (`self.Mounted`)
+        (`KismetSystemLibrary.PrintString` "TRAIL PERCH" false true)
+        (`KismetSystemLibrary.PrintString` (`KismetStringLibrary.Conv_DoubleToString` floorZ) false true))))
+  (if (== flying false)
+    ; Reject blocked horizontal motion only. Fall even when the candidate
+    ; step is too high, using the floor of the position we actually occupy.
+    (if wall
+      (set `self.CandidateX` (.x pos))
+      (set `self.CandidateY` (.y pos))
+      (set `self.SurfaceZ` footing))
+    (bind backing (> (`self.BackoffLeft`) 0.0))
+    (if backing (set `self.SurfaceZ` (`self.ClearZ`)))
+    (set `self.StandZ` floorZ)
+    (set `self.FallSpeed` (+ (`self.FallSpeed`) (* dt 3400.0)))
+    (bind part (/ dt (`KismetMathLibrary.FMax` 0.000001 (`KismetMathLibrary.FMax` dt (`self.BackoffLeft`)))))
+    (bind backX (+ (.x pos) (* part (- (`self.ClearX`) (.x pos)))))
+    (bind backY (+ (.y pos) (* part (- (`self.ClearY`) (.y pos)))))
+    (bind followRoof (and (== backing false) (and (> floorZ 194.0) (< (- (.z pos) floorZ) 40.0))))
+    (bind descend (`KismetMathLibrary.SelectFloat` floorZ (`KismetMathLibrary.FMax` floorZ (- (.z pos) (* dt (`self.FallSpeed`)))) followRoof))
+    (`self.K2_SetActorLocation` (`KismetMathLibrary.MakeVector` (`KismetMathLibrary.SelectFloat` backX nx backing) (`KismetMathLibrary.SelectFloat` backY ny backing) descend) false false)
+    (set `self.BackoffLeft` (`KismetMathLibrary.FMax` 0.0 (- (`self.BackoffLeft`) dt)))
+    (if (and (== backing false) (<= (.z pos) (+ floorZ 0.1)))
+      (set `self.FallSpeed` 0.0)))
   (set `self.CameraFloor` (`KismetMathLibrary.FInterpTo` (`self.CameraFloor`) (* 0.56 (`self.StandZ`)) dt 8.0))
 """
 
@@ -149,7 +177,7 @@ def hints():
     for cond,i in [('(< distance 355.0)',8),('(and elevated (< distance 460.0))',16),
                    ('(and advanced (== climb false))',13),('climb','(`self.RouteHint`)'),('narrow',4),('near',1),('(> (`self.Alarm`) 0.34)',7),
                    ('(> (`self.LastMiss`) 0.0)',3),('flying',9),('swiping',10),
-                   ('charging',5),('(and charging (> (`self.AimZ`) 40.0))',15),('(and charging tooHigh)',14),('(and charging forbidden)',21),('(and charging canTap)',1),('(> (`self.SparkTime`) 0.35)',2),('stunned',6)]:
+                   ('(== hasTarget false)',9),('charging',5),('(and charging (> (`self.AimZ`) 40.0))',15),('(and charging tooHigh)',14),('(and charging forbidden)',21),('(and charging canTap)',1),('(> (`self.SparkTime`) 0.35)',2),('stunned',6)]:
         code=str(i)+'.0' if isinstance(i,int) else i
         v=f'(`KismetMathLibrary.SelectFloat` {code} {v} {cond})'
     return v
@@ -160,7 +188,7 @@ def keyboard(leap=False,roof=False):
     commands=[1.0,'+SpaceBar',.09,'-SpaceBar',.83,'+R',.05,'-R',.15,
               '+SpaceBar','+S',.62,'Shot',.21,'-SpaceBar','-S',.42,'Shot',
               '+SpaceBar',.13,'-SpaceBar',1.12,'+R',.05,'-R',.18,
-              '+SpaceBar','+W',.62,'-SpaceBar','-W',.56,'Shot',1.48,
+              '+W',.04,'+SpaceBar',.62,'-SpaceBar','-W',.56,'Shot',1.48,
               '+R',.05,'-R',.15,'+LeftShift','+A',.36,'Shot',.07,'-A','-LeftShift',
               .48,'+R',.05,'-R',.35,'Quit']
     if leap:
@@ -168,8 +196,8 @@ def keyboard(leap=False,roof=False):
     if roof:
         # Cross the bridge, land on the rail, the mailbox and the tiles, then walk uphill.
         commands=[.9,'+D','+LeftShift',2.55,'-D','-LeftShift',.22,'Shot',
-                  '+SpaceBar','+S',.24,'-SpaceBar','-S',1.08,'Shot',
-                  '+SpaceBar','+W',.77,'-SpaceBar','-W',1.08,'Shot',
+                  '+S',.04,'+SpaceBar',.24,'-SpaceBar','-S',1.08,'Shot',
+                  '+W',.04,'+SpaceBar',.77,'-SpaceBar','-W',1.08,'Shot',
                   '+SpaceBar','+W',.07,'-SpaceBar','-W',.82,'Shot',
                   '+A',1.22,'-A',.42,'Shot',.28,'+S',1.71,'-S',.23,'Shot',.28,'Quit']
     out=[]

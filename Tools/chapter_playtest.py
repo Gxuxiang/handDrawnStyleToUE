@@ -6,10 +6,18 @@ def _commands(sequence):
     for item in sequence:
         if isinstance(item, float):
             out.append(f'(`KismetSystemLibrary.Delay` {item})')
+        elif item == 'HoldCharge':
+            # UE 5.9's Input.-key flushes *all* injected keys, including Space.
+            # Latch the charge like the tour bot while testing key-up events.
+            out.append('(set `self.Winding` true)')
         elif item.startswith('#'):
             name = item[1:]
+            value = (f'(.{name[-1].lower()} (`self.K2_GetActorLocation`))'
+                     if name in ('PosX', 'PosZ') else f'(`self.{name}`)')
+            if name.startswith(('Flowers', 'Cover')):
+                value = f'(.{name[-1].lower()} (`SceneComponent.K2_GetComponentLocation` (`self.{name[:-1]}`)))'
             out += [f'(`KismetSystemLibrary.PrintString` "KEYS {name}" false true)',
-                    f'(`KismetSystemLibrary.PrintString` (`KismetStringLibrary.Conv_DoubleToString` (`self.{name}`)) false true)']
+                    f'(`KismetSystemLibrary.PrintString` (`KismetStringLibrary.Conv_DoubleToString` {value}) false true)']
         elif item in ('Shot', 'Quit'):
             out.append(f'(`KismetSystemLibrary.ExecuteConsoleCommand` "{item}")')
         elif item.startswith(('+', '-')):
@@ -44,7 +52,71 @@ def tests():
         1.32, 'Shot', 'B', 1.45, 'Shot', 'D', .33, 'Shot', 1.58, 'Shot',
         'D', 1.93, '#Sheet', 'Shot', 'B', .41, 'Shot', .25, 'Quit'
     ]
+    # Exercise heading changes at the +/-180 seam, a released key while
+    # charging, a short correction at full power, takeoff and a full U-turn.
+    direction = ['#AimX', '#AimY']
+    aim = [
+        .55, 'Three', .35, 'Enter', .25,
+        'HoldCharge', '+S', .46, '-S', *direction,
+        '+D', .23, '-D', .06, *direction, 'Shot',
+        .65, *direction, 'Shot',
+        '+D', .06, '-D', .13, *direction, '#AimEndX', '#AimEndY', 'Shot',
+        '+SpaceBar', .40, '-SpaceBar', .09, '#LeapX', '#LeapY', 'Shot', .65,
+        # Reuse the same bearing against the trail boundary.
+        '+SpaceBar', .24, '#AimEndX', '#AimEndY', .97, '#AimEndX', '#AimEndY',
+        'RightMouseButton', '-SpaceBar', .22,
+        # All input here is via the controller. Face south, then turn north.
+        'R', .29, '+S', .12, '-S', .09, '+SpaceBar', '+W', .48, *direction, 'Shot',
+        .71, *direction, 'Shot', 'RightMouseButton', '-W', '-SpaceBar',
+        .33, 'Quit'
+    ]
+    # No automation controller here. Capture on the same flower strip as
+    # the reported miss, first with a jump and then with a normal tap.
+    window = ['#CatchCue', '#StateCode', 'Shot']
+    captures = [
+        .65, 'Two', .74, 'Shot', 'Enter', .29,
+        '+A', .04, '-A', .08, '+SpaceBar', .53, *window, .04, '-SpaceBar',
+        .71, '#TagCount', '#CatchCue', 'Shot', .12,
+        '+D', 3.05, '-D', .12, *window, 'SpaceBar', .36, '#TagCount',
+        1.94, '#StarTotal', '#StealthCatches', 'Shot',
+        # Mark on approach, release Ctrl before the attack.
+        'R', .21, '+LeftControl', '+A', 1.34, '#StateCode', 'Shot', .79,
+        '-A', '-LeftControl', .12, *window, 'SpaceBar', .46, '#StealthCatches',
+        # A single ordinary leap on the east bank, without a second press.
+        'M', .29, 'Three', .36, 'Enter', .25, '+A', .04, '-A', .09,
+        '+SpaceBar', .84, *window, '-SpaceBar', .73, '#TagCount', '#Perfects',
+        # Catch at the windmill and check it cannot also pollinate.
+        'M', .29, 'Five', .53, 'Shot', 'Enter', .25,
+        '+W', .51, '-W', '+D', .04, '-D', .11, '+SpaceBar', .43, *window,
+        '-SpaceBar', 1.25, '#TagCount', '#Deliveries', 'Shot',
+        # Walk past the second visitor, herd it home, then jump at the third.
+        '+D', 4.55, '-D', .09, '+A', '+LeftShift', .43, '-A', '-LeftShift',
+        1.06, '#TagCount', '#Deliveries', 'Shot',
+        '+A', 1.76, '-A', '+W', .04, '-W', .08, '+SpaceBar', .45, 'Shot',
+        '-SpaceBar', 2.33, '#TagCount', '#Deliveries', '#StarTotal', 'Shot', .31, 'Quit'
+    ]
+    # Cross the front edge of the picnic rail / stone, then clip the top
+    # on descent. Verify the fall during stun and the first step after recovery.
+    impact = [.65]
+    for level, hold in [('Two', .946), ('Four', .92)]:
+        impact += [level, .32, 'Enter', .28, '+W', .04, '-W', .09, '+SpaceBar',
+                   hold, '-SpaceBar', .49, '#PosX', '#PosZ', '#StunLeft', 'Shot',
+                   .13, '#PosZ', 'Shot', .40, '#PosX', '#PosZ', '#StandZ',
+                   '#FallSpeed', '#StunLeft', '#ChainCount', 'Shot',
+                   1.0, '#PosZ', '#StunLeft', '+S', .30, '-S', .07, '#PosX', 'Shot', 'M', .24]
+    # Sample both flowerbeds and grass patches on ascent, descent and landing.
+    anchors = [f'#{mesh}{i}{axis}' for i in (0, 1) for mesh in ('Flowers','Cover') for axis in 'XYZ']
+    # Intentionally land on the rail as a positive control.
+    impact += ['Two', .32, 'Enter', .28, '+W', .04, '-W', .09, '+SpaceBar',
+               .67, '-SpaceBar', .14, *anchors, .31, *anchors, .27, *anchors,
+               '#PosZ', '#ChainCount', 'Shot', .30, 'Quit']
     return f"""
+  (if (`KismetSystemLibrary.ParseParam` options "ImpactKeys")
+    {_commands(impact)})
+  (if (`KismetSystemLibrary.ParseParam` options "CaptureKeys")
+    {_commands(captures)})
+  (if (`KismetSystemLibrary.ParseParam` options "AimKeys")
+    {_commands(aim)})
   (if (`KismetSystemLibrary.ParseParam` options "ChapterKeys")
     {_commands(keys)})
   (if (`KismetSystemLibrary.ParseParam` options "ChapterRead")
@@ -67,9 +139,11 @@ def tour():
     (if (== (`self.Stage`) 2.0) (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.+key LeftControl 1"))
     (if (== (`self.Stage`) 3.0)
       (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.-key LeftControl")
-      (if (and (< (`self.Airtime`) 0.347) (> (`self.Airtime`) 0.304))
+      ; The second butterfly crosses the rising arc. Reach earlier for it.
+      (bind extendAt (`KismetMathLibrary.SelectFloat` 0.425 0.282 (> (`self.TagCount`) 0.0)))
+      (if (and (< (`self.Airtime`) extendAt) (> (`self.Airtime`) (- extendAt 0.04)))
         (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.+key SpaceBar 1"))
-      (if (and (< (`self.Airtime`) 0.29) (> (`self.Airtime`) 0.24))
+      (if (and (< (`self.Airtime`) (- extendAt 0.06)) (> (`self.Airtime`) (- extendAt 0.105)))
         (`KismetSystemLibrary.ExecuteConsoleCommand` "Input.-key SpaceBar")))
     (if (and (> (`self.RunTime`) 0.74) (<= (`self.RunTime`) 0.775)) (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot"))
     (if (and (> (`self.ShotLeft`) 0.52) (<= (`self.ShotLeft`) 0.555)) (`KismetSystemLibrary.ExecuteConsoleCommand` "Shot"))

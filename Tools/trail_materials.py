@@ -25,7 +25,12 @@ if len(vectors)!=len(m.get_editor_property('vector_parameters')) or len(scalars)
 
 def tex(name,ui=False,source='art'):
     path=dest+'/Textures/'+name
-    if not lib.does_asset_exist(path) or '-ArtUpdate' in u.SystemLibrary.get_command_line():
+    cmd=u.SystemLibrary.get_command_line()
+    chapter_only='-ChapterArtOnly' in cmd
+    exists=lib.does_asset_exist(path)
+    if chapter_only and name!='T_ChapterUI' and exists:
+        return lib.load_asset(path)
+    if not exists or '-ArtUpdate' in cmd or (chapter_only and name=='T_ChapterUI'):
         task=setp(u.AssetImportTask(),filename=str(p.root/'Tools'/source/(name+'.png')),
                   destination_path=dest+'/Textures',automated=True,save=True,replace_existing=True)
         tools.import_asset_tasks([task])
@@ -74,25 +79,65 @@ def rive_sheet(name,center,diameter,frame):
 ui="""
 if(Guide.z>.5 && Album.x<=.001 && Chapter.x<.5){
     bool classic=Chapter.y<.5;
+    // Use UE's live view for target, paws and each point on the world arc.
+    // Positions are in cm near the meadow origin, UI in 1600 x 900 pixels.
+    struct FTrailProjection {
+        float2 screen(float4 clipPos){
+            return float2(800.,450.)+float2(800.,-450.)*clipPos.xy/max(1.,clipPos.w);
+        }
+    };
+    FTrailProjection lens;
+    float2 px=v*float2(1600,900);
+    float3 offsetWS=DFDemote(PrimaryView.PreViewTranslation);
+    float3 pawWS=float3(Progress.w,Guide.w,Arc.x)+offsetWS;
+    float4 pawClip=mul(float4(pawWS,1.),PrimaryView.TranslatedWorldToClip);
+    float2 pawPx=lens.screen(pawClip);
+    float4 travelClip=mul(float4(Guide.xy,0.,0.),PrimaryView.TranslatedWorldToClip);
+    float2 butterflyPx=lens.screen(mul(float4(Sight.xyz+offsetWS,1.),PrimaryView.TranslatedWorldToClip));
+    float2 toWing=px-butterflyPx;
+    float wingDist=length(toWing);
+    // Arc.w comes from the same range checks that govern the paw and leap.
+    bool catchReady=Arc.w>.5 && Sight.w<.5;
     if(Instinct.y>.5 && Sight.w<.5 && Chapter.y>.5){
         float2 d=v-.5;
         float l=dot(col,float3(.26,.62,.12));
-        float2 target=float2(.5+Sight.x/1480.,.5548-(.5795*Sight.y+.9128*Sight.z)/900.);
-        float r=length((v-target)*float2(1600,900));
-        float clear=1.-smoothstep(50.,118.,r);
+        float clear=1.-smoothstep(50.,118.,wingDist);
         float3 shade=lerp(col,l*float3(.88,1.,1.08),.47)*(1.-smoothstep(.08,.47,dot(d,d))*.33);
         col=lerp(shade,col*1.12,clear);
-        float2 rv=(v-target)*float2(1600.,900.);
-        float a=atan2(rv.y,rv.x);
-        float dash=smoothstep(.05,.65,cos(14.*a-Clock*1.5));
-        float edge=abs(r-61.-2.*sin(3.*a+Clock*2.)-1.3*cos(5.*a));
-        col=lerp(col,float3(1.,.89,.53),(.36+.63*dash)*(1.-smoothstep(.8,2.6,edge)));
+        if(!catchReady && wingDist>54. && wingDist<69.){
+            float angleQ=atan2(toWing.y,toWing.x);
+            float dash=smoothstep(.05,.65,cos(14.*angleQ-Clock*1.5));
+            float edge=abs(wingDist-61.-2.*sin(3.*angleQ+Clock*2.)-1.3*cos(5.*angleQ));
+            col=lerp(col,float3(.68,1.,.92),(.36+.63*dash)*(1.-smoothstep(.8,2.6,edge)));
+        }
     }
-    float2 px=v*float2(1600,900);
+    // A warm brushstroke, two broken highlights and small four-point glints.
+    // Leave the centre transparent so the wing pattern stays legible.
+    if(catchReady && wingDist>29. && wingDist<69.){
+        float theta=atan2(toWing.y,toWing.x);
+        float breath=sin(Clock*4.6);
+        float rim=45.+1.6*breath+1.0*sin(3.*theta+.4)+.7*cos(5.*theta);
+        float band=abs(wingDist-rim);
+        float nib=1.65+.46*cos(2.*theta+.7)+.32*sin(7.*theta);
+        float glint=.5+.5*cos(2.*theta+Clock*1.7);
+        float3 gilt=lerp(float3(1.,.67,.08),float3(1.,.96,.56),glint);
+        col+=float3(1.,.61,.05)*(.27+.05*breath)*exp2(-.022*band*band);
+        col=lerp(col,float3(.45,.21,.034),.78*(1.-smoothstep(nib+.2,nib+2.1,band)));
+        col=lerp(col,gilt,1.-smoothstep(nib-.65,nib+.65,band));
+        float streak=abs(wingDist-rim-5.-sin(4.*theta));
+        col=lerp(col,float3(1.,.92,.45),smoothstep(.6,.95,glint)*(1.-smoothstep(.35,1.55,streak)));
+        [unroll] for(int s=0;s<3;s++){
+            float starPhase=Clock*3.5+float(s)*2.1;
+            float azimuth=-.85+float(s)*2.28+.065*sin(starPhase);
+            float2 pStar=abs(toWing-float2(cos(azimuth),sin(azimuth))*(51.+2.*cos(starPhase)));
+            float ray=sqrt(pStar.x*1.25)+sqrt(pStar.y);
+            col=lerp(col,float3(1.,.74,.10),1.-smoothstep(2.7,3.5,ray));
+            col=lerp(col,float3(1.,1.,.84),1.-smoothstep(1.9,2.65,ray-.32*sin(starPhase)));
+        }
+    }
     float points=clamp(round(Progress.x),0.,6.);
     float secs=clamp(floor(Progress.y),0.,999.);
     float hint=clamp(round(Progress.z),0.,21.);
-    float pawY=499.3-.9128*Arc.x;
     bool victory=classic && points>=6.;
     if(classic){
     if(victory){
@@ -140,43 +185,46 @@ if(Guide.z>.5 && Album.x<=.001 && Chapter.x<.5){
             float3 ink=float3(.23,.18,.11);
             float thumb=705.+238.*charge;
 """+stamp('623,747','666,px.x<=thumb?668.:600.','354,64')+stamp('thumb-16.,761','666,738','32,32')+"""
-            // Project the exact world curve used by hunt.solve. Arc = camera offset, rise, lift.
-            float2 relative=px-float2(800.,pawY);
-            float2 travel=float2(Guide.y,-Guide.x*.536)*1.08108;
-            float2 aim=travel-float2(0.,.9128*Arc.y);
+            // Apply perspective division after evaluating the 3D trajectory.
+            float2 relative=px-pawPx;
+            float4 verticalClip=PrimaryView.TranslatedWorldToClip[2];
+            float2 aim=lens.screen(pawClip+travelClip+verticalClip*Arc.y)-pawPx;
             float cursor=length((relative-aim)*float2(1.,1.86));
+            float arcAlpha=catchReady?lerp(.18,1.,smoothstep(44.,56.,wingDist)):1.;
             float3 arcInk=(hint==14. || hint==21.)?float3(1.,.25,.19):hint==15.?float3(.38,1.,.79):float3(1.,.62,.29);
-            if(abs(relative.x-aim.x*.5)<abs(aim.x)*.5+10.){
+            // Positive camera depth keeps the projected arc inside its control triangle.
+            float ctrlX=lens.screen(pawClip+travelClip*.5+verticalClip*(2.*Arc.z)).x-pawPx.x;
+            if(relative.x>=min(0.,min(ctrlX,aim.x))-4. && relative.x<=max(0.,max(ctrlX,aim.x))+4.){
                 float dist=99.;
                 float count=clamp(round((length(aim)+Arc.z*1.25)/34.),7.,24.);
                 [loop] for(int k=0;k<int(count);k++){
                     float2 u=(float(k)+float2(.18,.71))/count;
-                    float2 h=.9128*(4.*Arc.z*u*(1.-u)+Arc.y*u*u);
-                    float2 a=travel*u.x-float2(0.,h.x);
-                    float2 b=travel*u.y-float2(0.,h.y);
+                    float2 h=4.*Arc.z*u*(1.-u)+Arc.y*u*u;
+                    float2 a=lens.screen(pawClip+travelClip*u.x+verticalClip*h.x)-pawPx;
+                    float2 b=lens.screen(pawClip+travelClip*u.y+verticalClip*h.y)-pawPx;
                     float2 ab=b-a;
                     float2 q=relative-a;
                     dist=min(dist,length(q-ab*saturate(dot(q,ab)/max(.001,dot(ab,ab)))));
                 }
-                float fade=smoothstep(26.,60.,length(relative))*smoothstep(10.,24.,cursor);
+                float fade=arcAlpha*smoothstep(26.,60.,length(relative))*smoothstep(10.,24.,cursor);
                 col=lerp(col,float3(.28,.125,.1),.78*fade*(1.-smoothstep(2.5,3.8,dist)));
                 col=lerp(col,arcInk,fade*(1.-smoothstep(1.3,2.4,dist)));
             }
-            col=lerp(col,ink,.88*(1.-smoothstep(10.,13.,cursor)));
-            col=lerp(col,arcInk,1.-smoothstep(6.,8.,cursor));
+            col=lerp(col,ink,.88*arcAlpha*(1.-smoothstep(10.,13.,cursor)));
+            col=lerp(col,arcInk,arcAlpha*(1.-smoothstep(6.,8.,cursor)));
         }
         if(hint==6.){
             [unroll] for(int k=0;k<4;++k){
                 float angle=Clock*5.+1.5707963*k;
-                float2 halo=px-float2(800.+50.*cos(angle),pawY-147.+12.*sin(angle));
+                float2 halo=px-pawPx-float2(50.*cos(angle),-147.+12.*sin(angle));
                 float star=pow(abs(halo.x),.60)+pow(abs(halo.y),.60);
                 col=lerp(col,float3(1.,.84,.26),1.-smoothstep(3.8,4.8,star));
             }
         }
-        if(Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7. ||
+        if(!catchReady && Guide.z<2. && (hint==0. || hint==4. || hint==8. || hint==7. ||
            (hint>=11. && hint<=13.) || (hint>=16. && hint<=20.))){
-            float2 aim=normalize(float2(Guide.y,-Guide.x*.536)+.000001);
-            float2 r=px-float2(800,pawY-45.)-aim*(117.+5.*sin(5.*Clock));
+            float2 aim=normalize(lens.screen(pawClip+travelClip)-pawPx+.000001);
+            float2 r=px-pawPx+float2(0.,45.)-aim*(117.+5.*sin(5.*Clock));
             float2 ar=float2(dot(r,aim),dot(r,float2(-aim.y,aim.x)))+float2(30,25);
             if(all(ar>=0.) && all(ar<float2(60,50))){
                 float4 paperArrow=Texture2DSampleLevel(Badges,BadgesSampler,(float2(720,744)+ar)/1024.,0.);

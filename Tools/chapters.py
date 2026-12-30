@@ -12,10 +12,10 @@ OUTINGS = [
     ((-90,1860),[(0,0,2090,88),(1,0,2650,89),(3,235,2370,86)],55)
 ]
 BED=(0,2370)
-FLAGS = 'Leg AirClaw ChainCount ChainBest LinkTime Stage Pick MenuMode MenuTime Goal FocusReserve PerfectFlash Perfects Misses Alarms BadDrives HerdFlash WrongFlash ActiveSlot ActiveSpecies Nearest StateCode StarTotal BonusTwo BonusThree TargetMode'
-BOOL = 'SavePending AutoChapter BlockWind ClawUsed Linked MapDown ConfirmDown DigitDown FocusSpent Focusing ChapterTest ClassicMode HideInGrass'
+FLAGS = 'SweepX SweepY SweepZ CatchCue StealthCatches Deliveries Leg AirClaw ChainCount ChainBest LinkTime Stage Pick MenuMode MenuTime Goal FocusReserve PerfectFlash Perfects Misses Alarms BadDrives HerdFlash WrongFlash ActiveSlot ActiveSpecies Nearest StateCode StarTotal BonusTwo BonusThree TargetMode'
+BOOL = 'InFlightSample SavePending AutoChapter BlockWind ClawUsed Linked MapDown ConfirmDown DigitDown FocusSpent Focusing ChapterTest ClassicMode HideInGrass'
 DBLS = ' '.join(['Page%d'%i for i in range(6)]+['Best%d'%i for i in range(1,6)])
-SLOT = 'Breed BaseX BaseY BaseZ Cycle Alert Escape DriftX DriftY Alive Mood PetalX PetalY PetalZ Driven Vx Vy Vz'
+SLOT = 'Stalked Breed BaseX BaseY BaseZ Cycle Alert Escape DriftX DriftY Alive Mood PetalX PetalY PetalZ Driven Vx Vy Vz'
 def slot_fields():
     return ' '.join(n+str(i) for i in range(3) for n in SLOT.split())
 
@@ -31,7 +31,7 @@ def pick(values):
 
 def clear_round():
     out=''
-    for name in 'Leg AirClaw ChainCount ChainBest LinkTime PerfectFlash Perfects Misses Alarms BadDrives HerdFlash WrongFlash ActiveSlot ActiveSpecies TargetMode StateCode StarTotal BonusTwo BonusThree'.split():
+    for name in 'CatchCue StealthCatches Deliveries Leg AirClaw ChainCount ChainBest LinkTime PerfectFlash Perfects Misses Alarms BadDrives HerdFlash WrongFlash ActiveSlot ActiveSpecies TargetMode StateCode StarTotal BonusTwo BonusThree'.split():
         out+=f'    (set `self.{name}` 0.0)\n'
     for name in 'BlockWind ClawUsed Linked FocusSpent Focusing HideInGrass'.split():
         out+=f'    (set `self.{name}` false)\n'
@@ -122,20 +122,31 @@ def focus():
 def feedback():
     out="""  (set `self.StateCode` 0.0)
 """
-    for condition,value in [('feeding',5),('(== (`self.TargetMode`) 2.0)',8),('(== (`self.TargetMode`) 3.0)',4),('(and concealed (or (> distance 110.0) (== feeding false)))',1),('(> (`self.LinkTime`) 0.0)',2),('(and flying (== (`self.ClawUsed`) false))',3),('(> (`self.WrongFlash`) 0.0)',6),('(> (`self.HerdFlash`) 0.0)',7)]:
+    # Specific, immediately usable actions override ambience and combo notices.
+    for condition,value in [
+        ('feeding',5), ('(== (`self.TargetMode`) 2.0)',8),
+        ('(and concealed (or (> distance 110.0) (== feeding false)))',1),
+        ('stalked',11), ('(> (`self.LinkTime`) 0.0)',2),
+        ('(== (`self.TargetMode`) 3.0)',4),
+        ('(or acting (or aiming (== liveTarget false)))',0),
+        ('(and liveTarget canExtend)',3),
+        ('(> (`self.WrongFlash`) 0.0)',6), ('(> (`self.HerdFlash`) 0.0)',7),
+        ('(== (`self.CatchCue`) 1.0)',9), ('(== (`self.CatchCue`) 2.0)',10),
+        ('(== (`self.CatchCue`) 3.0)',12)]:
         out+=f'  (if {condition} (set `self.StateCode` {value}.0))\n'
     out+=setv('Instinct','(`self.FocusReserve`)','(`KismetMathLibrary.SelectFloat` 1.0 0.0 (`self.Focusing`))','(`self.StateCode`)','(`self.PerfectFlash`)')
     out+=setv('Track','(`self.ActiveSpecies`)','(`KismetMathLibrary.SelectFloat` 1.0 0.0 concealed)','(`KismetMathLibrary.SelectFloat` 1.0 0.0 (> (`self.LinkTime`) 0.0))','(`self.TargetMode`)')
-    out+=setv('Sight','ty','tx','(- (`self.FlyZ`) (`self.CameraFloor`))','(`KismetMathLibrary.SelectFloat` 1.0 0.0 done)')
+    out+=setv('Sight','(`self.FlyX`)','(`self.FlyY`)','(`self.FlyZ`)','(`KismetMathLibrary.SelectFloat` 0.0 1.0 liveTarget)')
     return out
 
 def complete():
     text=f"""
   (if (and (and done (== classic false)) (and (< (`self.SparkTime`) 0.01) (< (`self.HerdFlash`) 0.01)))
     (bind timely (<= (`self.RunTime`) {pick([v[2] for v in OUTINGS])}))
-    (if (or (and (or (== (`self.Stage`) 1.0) herd) timely) (or (and sneakHunt (< (`self.Alarms`) 1.0)) (or (and airHunt (> (`self.Perfects`) 0.0)) (and highTrail (> (`self.ChainBest`) 1.0)))))
+    (if (or (and (or lowMeadow herd) timely) (or (and airHunt (> (`self.Perfects`) 0.0)) (and highTrail (> (`self.ChainBest`) 1.0))))
       (set `self.BonusTwo` 1.0))
-    (if (or (and (== (`self.Stage`) 1.0) (< (`self.Misses`) 1.0)) (or (and herd (< (`self.BadDrives`) 1.0)) (and timely (or sneakHunt (or airHunt highTrail)))))
+    (bind cleanDrive (and (> (`self.Deliveries`) 0.0) (< (`self.BadDrives`) 1.0)))
+    (if (or (or (and (== (`self.Stage`) 1.0) (< (`self.Misses`) 1.0)) (and sneakHunt (>= (`self.StealthCatches`) (`self.Goal`)))) (or (and herd cleanDrive) (and timely (or airHunt highTrail))))
       (set `self.BonusThree` 1.0))
     (set `self.StarTotal` (+ 1.0 (`self.BonusTwo`) (`self.BonusThree`)))
 """

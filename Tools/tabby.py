@@ -2,6 +2,23 @@
 from tabby_coat import OUT, PACK, LAYERS, u, lib
 from unreal import BlueprintEditorLibrary as B
 
+# Keep the framing at the cat's depth while the foreground and background
+# scale with distance. Orbit the same pivot during portrait and catch zoom.
+import math
+DISTANCE = 1680.0
+PITCH = 32.4
+WIDTH = 1480.0
+
+def camera_defaults(camera):
+    pitch = math.radians(PITCH)
+    camera.set_editor_properties(dict(
+        relative_location=u.Vector(-DISTANCE*math.cos(pitch),0,54+DISTANCE*math.sin(pitch)),
+        relative_rotation=u.Rotator(pitch=-PITCH,yaw=0,roll=0),
+        projection_mode=u.CameraProjectionMode.PERSPECTIVE,
+        field_of_view=math.degrees(2*math.atan(WIDTH/(2*DISTANCE))),
+        use_pawn_control_rotation=False, absolute_rotation=True, auto_activate=True,
+        constrain_aspect_ratio=True, aspect_ratio=16.0/9))
+
 def installed():
     return all(lib.does_asset_exist(s) for s in (PACK+'/Meshes/Cat/SK_Cat',OUT+'/ABP_Tabby',OUT+'/M_TabbyGouache'))
 
@@ -41,13 +58,15 @@ def adapt(s):
   (if (`KismetSystemLibrary.ParseParam` options "TrailKeys")''',1)
     s=s.replace('    (set `self.RunTime` 0.0)','    (set `self.RunTime` 0.0)\n    (set `self.IdleSeconds` 0.0)')
     s=s.replace('(`KismetMathLibrary.MakeRotator` 0.0 0.0 0.0)', '(`KismetMathLibrary.MakeRotator` 0.0 0.0 34.0)')
-    s=s.replace('  (bind hint ', """  (bind closeUp (`PlayerController.IsInputKeyDown` pc (struct :`KeyName` "C")))
+    s=s.replace('  (bind hint ', f"""  (bind closeUp (`PlayerController.IsInputKeyDown` pc (struct :`KeyName` "C")))
   (bind camera (`self.MeadowCamera`))
   (bind blend (`KismetMathLibrary.FClamp` (`KismetMathLibrary.FMin` (* 4.2 (- 0.94 (`self.ShotLeft`))) (* 2.65 (`self.ShotLeft`))) 0.0 1.0))
   (bind focus (* blend blend (- 3.0 (* 2.0 blend))))
-  (bind targetLens (`KismetMathLibrary.SelectFloat` 475.0 (- 1480.0 (* focus 1040.0)) closeUp))
-  (`CameraComponent.SetOrthoWidth` camera (`KismetMathLibrary.FInterpTo` (`CameraComponent.OrthoWidth` camera) targetLens frame (`KismetMathLibrary.SelectFloat` 22.0 8.5 cinematic)))
-  (bind elevation (+ 16.5 (* 18.0 focus) (* 0.015820896 (- (`CameraComponent.OrthoWidth` camera) 475.0))))
+  (bind targetLens (`KismetMathLibrary.SelectFloat` 475.0 (- {WIDTH} (* focus {WIDTH-440.0})) closeUp))
+  (bind currentLens (* 2.0 {DISTANCE} (`KismetMathLibrary.DegTan` (* 0.5 (`CameraComponent.FieldOfView` camera)))))
+  (bind lensWidth (`KismetMathLibrary.FInterpTo` currentLens targetLens frame (`KismetMathLibrary.SelectFloat` 22.0 8.5 cinematic)))
+  (`CameraComponent.SetFieldOfView` camera (* 2.0 (`KismetMathLibrary.DegAtan2` (* 0.5 lensWidth) {DISTANCE})))
+  (bind elevation (+ 16.5 (* 18.0 focus) (* {(PITCH-16.5)/(WIDTH-475.0):.10f} (- lensWidth 475.0))))
   (bind kick (* (`self.ShakeLeft`) (`self.ShakeLeft`)))
   (bind shakeY (* 186.0 kick (`KismetMathLibrary.Sin` (* 73.0 (`self.ShakeLeft`)))))
   (bind shakeZ (* 124.0 kick (`KismetMathLibrary.Cos` (* 95.0 (`self.ShakeLeft`)))))
@@ -57,7 +76,6 @@ def adapt(s):
   (bind floorOffset (* (- 1.0 follow) (- (`self.CameraFloor`) (.z pos))))
   (`SceneComponent.K2_SetRelativeRotation` camera (`KismetMathLibrary.MakeRotator` 0.0 (- elevation) 0.0) false false)
   (bind hint """).replace('(`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming)', '(`KismetMathLibrary.SelectFloat` 0.0 (`KismetMathLibrary.SelectFloat` (+ 2.0 amt) 1.0 aiming) (or closeUp cinematic))')
-    s=s.replace('-2200.0 0.0 (- (+ 1450.0 (`self.CameraFloor`)) (.z pos))','-2200.0 (+ shakeY (* 9.0 focus (`self.AimY`))) (+ 54.0 (* 2200.0 (`KismetMathLibrary.DegTan` elevation)) floorOffset shakeZ)')
     start=s.index('(bind step ')
     s=s[:start]+s[s.index('; Species wing swap',start):]
     start=s.index('(`SceneComponent.K2_SetRelativeLocation` (`self.Heading`)')

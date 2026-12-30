@@ -33,7 +33,7 @@ def initialize():
     out="""
   (bind probe (`KismetSystemLibrary.ParseParam` options "ReadNotes"))
   (bind restoreChapters (`KismetSystemLibrary.ParseParam` options "ChapterRead"))
-  (set `self.ChapterTest` (or (`KismetSystemLibrary.ParseParam` options "ChapterTest") (or restoreChapters (`KismetSystemLibrary.ParseParam` options "ChapterKeys"))))
+  (set `self.ChapterTest` (or (`KismetSystemLibrary.ParseParam` options "ChapterTest") (or restoreChapters (or (`KismetSystemLibrary.ParseParam` options "ChapterKeys") (or (`KismetSystemLibrary.ParseParam` options "CaptureKeys") (or (`KismetSystemLibrary.ParseParam` options "AimKeys") (`KismetSystemLibrary.ParseParam` options "ImpactKeys")))))))
   (set `self.Tour` (`KismetSystemLibrary.ParseParam` options "NotesTour"))
   (set `self.FreshGuide` (`KismetSystemLibrary.ParseParam` options "FreshGuide"))
   (set `self.Trial` (or (`self.ChapterTest`) (or (or (`self.TestRun`) probe) (or (`self.FreshGuide`) (or (`KismetSystemLibrary.ParseParam` options "HuntLeap") (or (`KismetSystemLibrary.ParseParam` options "RoofKeys") (`KismetSystemLibrary.ParseParam` options "TrailKeys")))))))

@@ -54,7 +54,7 @@ def play():
     if(Guide.z>.5){
         float focusNow=saturate(Instinct.x);
         float caught=clamp(round(Progress.x),0.,3.);
-        float stateIndex=clamp(round(Instinct.z),0.,8.);
+        float stateIndex=clamp(round(Instinct.z),0.,12.);
         // While the new-entry chip lingers, stay on the butterfly just caught.
         float species=clamp(round(NewEntry>.005?Album.y:Track.x),0.,5.);
         bool added=NewEntry>.005;
@@ -64,9 +64,9 @@ def play():
         if(stateIndex>.5){
     """+piece('22,174','335,55','335.*fmod(stateIndex-1.,4.),1810.+55.*floor((stateIndex-1.)/4.)')+"""
         }
-    """+piece('1340,92','230,60','0,1920')+"""
+    """+piece('1340,92','230,60','1780,1920')+"""
         if(pagePx.x<=1445.+102.*focusNow){
-    """+piece('1445,103','105,20','235.,Instinct.y>.5?1940.:1920.')+"""
+    """+piece('1445,103','105,20','2015.,Instinct.y>.5?1940.:1920.')+"""
         }
     """+piece('110,810','1380,76','0.,1980.+80.*chapterIndex')+"""
     }
