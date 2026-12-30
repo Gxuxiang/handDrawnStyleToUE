@@ -46,6 +46,13 @@ def bake_wing(name):
     u.log(f'MEOW {name}: {count // 3} triangles')
 
 
+if '-Garden' in u.SystemLibrary.get_command_line():
+    WINGS = ['GlenCover','NectarBank','InstinctDust']
+
 for wing in WINGS:
+    if wing in ('GlenCover','NectarBank'):
+        MATERIAL = LIB.load_asset('/Game/Meadow/Materials/M_Paint')
+    elif wing == 'InstinctDust':
+        MATERIAL = LIB.load_asset('/Game/Meadow/Materials/M_Enamel')
     bake_wing(wing)
 u.log('MEOW species ready')

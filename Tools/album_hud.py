@@ -64,7 +64,7 @@ if(Album.x>.001){
     // Each page changes under the opaque part of the turning leaf.
     float leftIndex=(turning && turnFrame>=(direction>0.?28.:3.))?newPage:oldPage;
     float rightIndex=(turning && turnFrame>=(direction>0.?3.:28.))?newPage:oldPage;
-    bool found=leftIndex<round(Album.z);
+    bool found=fmod(floor(Album.w/exp2(leftIndex)),2.)>.5;
     float2 noteOrigin=float2(680.*fmod(rightIndex,3.),715.*floor(rightIndex/3.));
 """+scrap('828,160','544,572','noteOrigin.x,noteOrigin.y',1.25)+"""
     // Specimen cutout, with the keyframed motion measured in the Rive runtime.

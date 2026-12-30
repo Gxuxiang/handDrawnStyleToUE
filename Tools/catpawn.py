@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from pawn import u, E, B, F, MPC, event_graph as courier
 
-import tabby, hunt, field_notes, flight
+import tabby, hunt, field_notes, flight, chapters, flock, chapter_playtest
 BASE='/Game/Trail'
 PATH=BASE+'/BP_Kitten'
 # Butterfly anchors, including the flight height above the valley floor.
@@ -20,7 +20,7 @@ def animation():
                   '(bind bob (+ (* 85.0 leap) (* 3.0 (`KismetMathLibrary.Abs` step))))',
                   '(bind breathe (`KismetMathLibrary.Sin` (* t 3.4)))',
                   '@WINGS@',
-                  '(bind hidden (or done (> (`self.SparkTime`) 0.82)))',
+                  '(bind hidden (or (== classic false) (or done (> (`self.SparkTime`) 0.82))))',
                   '(bind flutterZ (`KismetMathLibrary.SelectFloat` -1700.0 (`self.FlyZ`) hidden))',
                   '(bind flash (> (`self.SparkTime`) 0.32))'])
     lines.append('(bind linger (> (`self.ShotLeft`) 0.43))')
@@ -37,7 +37,7 @@ def animation():
     move('Flutter','(`KismetMathLibrary.SelectFloat` flareX (`self.FlyX`) linger)','(`KismetMathLibrary.SelectFloat` flareY (`self.FlyY`) linger)','(`KismetMathLibrary.SelectFloat` flareZ flutterZ linger)','World')
     turn('WingL','flap')
     turn('WingR','(- flap)')
-    lines.append('(bind landmark (and climb (and (== narrow false) (== hidden false))))')
+    lines.append('(bind landmark (and climb (and (== narrow false) (== done false))))')
     move('CatLanding','(`KismetMathLibrary.SelectFloat` endX (`self.RouteX`) aiming)',
          '(`KismetMathLibrary.SelectFloat` endY (`self.RouteY`) aiming)',
          '(`KismetMathLibrary.SelectFloat` endZ (`KismetMathLibrary.SelectFloat` (+ 6.0 (`self.StepZ`)) (`KismetMathLibrary.SelectFloat` 5.0 -1700.0 (and (and elevated (== advanced false)) (== hidden false))) landmark) aiming)','World')
@@ -59,9 +59,12 @@ def event_graph():
         s=s.replace('@TARGET'+key+'@',value)
     s=s.replace('@SURFACE@',hunt.surface('endX','endY'))
     s=s.replace('@ROOFKEYS@',hunt.keyboard(roof=True))
-    s=s.replace('@FLIGHT@',flight.motion())
+    s=s.replace('@SCATTER@',flock.scatter()).replace('@FLIGHT@',flock.tick()).replace('@CAPTURE@',flock.capture())
+    s=s.replace('@ROUND@',chapters.clear_round()+flock.reset()).replace('@FOCUS@',chapters.focus())
+    s=s.replace('@BEGINCHAPTERS@',chapters.begin()).replace('@PANEL@',chapters.panel()).replace('@PLAYTEST@',chapter_playtest.tests())
+    s=s.replace('@FEEDBACK@',chapters.feedback()+flock.sense()).replace('@VICTORY@',chapters.complete()).replace('@SAVE@',field_notes.save())
     s=s.replace('@LOADNOTES@',field_notes.initialize()).replace('@UNLOCK@',field_notes.unlock())
-    s=s.replace('@BOOK@',field_notes.input_tick()).replace('@CHECKNOTES@',field_notes.checks()).replace('@TOUR@',field_notes.victory_check())
+    s=s.replace('@BOOK@',field_notes.input_tick()).replace('@MAPINPUT@',chapters.navigation()+chapter_playtest.tour()).replace('@CHECKNOTES@',field_notes.checks()).replace('@TOUR@',field_notes.victory_check())
     s=s.replace('@ROUTE@',hunt.route())
     s=s.replace('@HINT@',hunt.hints()).replace('@SOLVE@',hunt.solve()).replace('@KEYS@',hunt.keyboard()).replace('@LEAPCHECK@',hunt.keyboard(True))
     return (s.replace('@WEATHER@',old[old.index('  ; Weather interpolation'):].strip()[:-1])
@@ -130,6 +133,7 @@ def build():
         path = BASE + '/Meshes/SM_' + name + ('01' if name in ('WingL','WingR') else '')
         if E.does_asset_exist(path):
             mesh.set_static_mesh(u.load_asset(path))
+    flock.rig(u,component,named,root)
     B.compile_blueprint(bp)
     tool = u.get_default_object(u.BlueprintDslToolset)
     result = tool.call_method('Write', (bp.get_path_name(), tabby.adapt(event_graph()) if bundled else event_graph(),'EventGraph'))

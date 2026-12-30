@@ -73,10 +73,15 @@ def adapt(s):
   (bind windup (`KismetMathLibrary.SelectFloat` (* 0.12 crouch) (`KismetMathLibrary.FClamp` (+ 0.12 (* (- 0.52 remain) 1.52)) 0.0 0.499) charging))
   (bind rise (`KismetMathLibrary.FClamp` (* (- 0.52 remain) 22.0) 0.0 1.0))
   (bind settle (`KismetMathLibrary.FClamp` (* (+ remain 0.16) 6.25) 0.0 1.0))
-  ; Cancel the sequence's baked pelvis travel; the Pawn already follows the preview.
+  ; Strike is a full-body clip. Blend just its reach into the jump, preserving
+  ; the airborne silhouette and scaling out the baked pelvis travel to match.
+  (bind airClock (- 0.30 (`self.AirClaw`)))
+  (bind airExtend (`KismetMathLibrary.FClamp` (* airClock 19.0) 0.0 1.0))
+  (bind airRetract (`KismetMathLibrary.FClamp` (* 8.0 (`self.AirClaw`)) 0.0 1.0))
+  (bind airMix (* 0.56 airExtend airRetract settle))
   (bind upCurve (`KismetMathLibrary.FClamp` (* (- 0.492 remain) 5.8) 0.0 1.0))
   (bind downCurve (`KismetMathLibrary.FClamp` (* (- remain 0.096) 6.1) 0.0 1.0))
-  (bind offset (* -67.0 upCurve downCurve))
+  (bind offset (* -67.0 upCurve downCurve (- 1.0 airMix)))
   (`SceneComponent.K2_SetRelativeLocation` (`self.Heading`) (`KismetMathLibrary.MakeVector` 0.0 0.0 offset) false false)
   (bind pawclock (- 0.50 (`self.PawLeft`)))
   (bind extend (`KismetMathLibrary.FClamp` (* pawclock 15.0) 0.0 1.0))
@@ -99,8 +104,8 @@ def adapt(s):
     drive('Landing','(`KismetMathLibrary.FClamp` (* (- 0.27 remain) 1.36) 0.0 0.665)')
     drive('Descent','(`KismetMathLibrary.SelectFloat` 0.0 (`KismetMathLibrary.FClamp` (* (- 0.29 remain) 22.0) 0.0 1.0) charging)')
     drive('Flight','(`KismetMathLibrary.SelectFloat` crouch (* rise settle) charging)')
-    drive('PawTime','(`KismetMathLibrary.FClamp` (* pawclock 1.53) 0.0 0.766)')
-    drive('PawMix','(* extend retract)')
+    drive('PawTime','(`KismetMathLibrary.FClamp` (`KismetMathLibrary.SelectFloat` (+ 0.198 (* 1.23 airClock)) (* pawclock 1.53) (> airMix 0.0)) 0.0 0.766)')
+    drive('PawMix','(`KismetMathLibrary.FMax` airMix (* extend retract))')
     drive('RightPaw','(`self.PawSide`)')
     drive('Dazed',weight('stunned'),13)
     return s[:idx]+driver+s[idx:]

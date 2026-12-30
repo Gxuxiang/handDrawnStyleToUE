@@ -22,10 +22,9 @@ def choose(items, index='(`self.TagCount`)'):
 def profile(col,index='(`self.TagCount`)'):
     return choose([str(float(row[col])) for row in PROFILE],index)
 
-def motion():
-    return f"""
-  ; A page can be read mid-flight. FlightTime advances only while chasing.
-  (set `self.FlightTime` (+ (`self.FlightTime`) dt))
+def curve(index='(`self.TagCount`)',time='(`self.FlightTime`)',prefix=''):
+    import re
+    text=f"""
   (bind phase (* (`self.FlightTime`) {choose([str(round(tau/r[0],7)) for r in PROFILE])}))
   (bind sine (`KismetMathLibrary.Sin` phase))
   (bind cosine (`KismetMathLibrary.Cos` phase))
@@ -45,7 +44,15 @@ def motion():
   (bind offX {choose(['(* 31.0 cosine)','(* 10.0 cosine)','(* 30.0 twice)','(* 21.0 cosine)','(* 42.0 radius twice)','(* 33.0 drift glideZ)'])})
   (bind offY {choose(['(* 52.0 sine)','(* 64.0 sine)','(* 63.0 sine)','(* 66.0 hover)','(* 62.0 radius (`KismetMathLibrary.Cos` (* 2.0 phase)))','(* 78.0 drift)'])})
   (bind offZ {choose(['(* 9.0 cosine)','(* 29.0 ripple)','(* 34.0 twice)','(+ (* 10.0 twice) (* 26.0 cosine cosine))','(* -45.0 sine)','(+ 10.0 (* -32.0 glideZ) (* -21.0 drift))'])})
-  (bind panic (`KismetMathLibrary.Sin` (* 2.53 (`self.Alarm`))))
+"""
+    text=text.replace('(`self.TagCount`)',index).replace('(`self.FlightTime`)',time)
+    return re.sub(r'\b(phase|sine|cosine|twice|ripple|hover|radius|sweep|drift|glideZ|offX|offY|offZ)\b',lambda m:prefix+m[0],text)
+
+def motion():
+    return f"""
+  ; A page can be read mid-flight. FlightTime advances only while chasing.
+  (set `self.FlightTime` (+ (`self.FlightTime`) dt))
+{curve()}  (bind panic (`KismetMathLibrary.Sin` (* 2.53 (`self.Alarm`))))
   (set `self.FlyX` (+ atX offX (* 58.0 panic)))
   (set `self.FlyY` (+ atY offY (* 93.0 panic (`KismetMathLibrary.Cos` seed))))
   (set `self.FlyZ` (+ atZ offZ (* 113.0 panic)))
@@ -59,7 +66,7 @@ def wings():
     # showing the insect just caught, even though the score already advanced.
     idx='(`self.VisibleSpecies`)'
     parts=['''  ; Species wing swap
-  (if (and (== done false) (and (< (`self.SparkTime`) 0.82) (!= (`self.VisibleSpecies`) (`self.TagCount`))))
+  (if (and (and classic (== done false)) (and (< (`self.SparkTime`) 0.82) (!= (`self.VisibleSpecies`) (`self.TagCount`))))
     (set `self.VisibleSpecies` (`self.TagCount`))''']
     for i in range(len(PROFILE)):
         parts.append(f'    (if (== {idx} {i}.0)')

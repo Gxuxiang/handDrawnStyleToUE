@@ -163,7 +163,7 @@ $source = (Resolve-Path .\Tools\palette.py).Path
 
 ### 追逐如何运作
 
-1. `Tools/catpawn.py` 将 `TARGETS` 里的六组 UE 世界坐标写入蓝图。`Tools/flight.py` 为每种蝴蝶定义独立的轨迹和扑中范围。两片翅膀绕身体反向转动。导航按镜头投影压缩纵深分量，隔河时先指向桥面。
+1. 经典路线中，`Tools/catpawn.py` 将 `TARGETS` 里的六组 UE 世界坐标写入蓝图。`Tools/flight.py` 为每种蝴蝶定义独立的轨迹和扑中范围。两片翅膀绕身体反向转动。导航按镜头投影压缩纵深分量，隔河时先指向桥面。
 2. 根据按键和距离选择走、跑或潜行。地面移动、蓄力和攻击的输入分别处理。蓄力阶段允许原地瞄准，松开后锁定方向和距离。具体参数见第 13 节。
 3. 近身左右爪与飞扑各有独立判定时段。每次出手至多得一分。第六次命中冻结计时，R 恢复出生位置并清空本局计分，图鉴单独保存。
 4. `MPC_Chase.Progress` 的 RGB 分别传递命中数、秒数、提示状态。`Guide` 的前两通道传递方向，第三通道控制 HUD 可见性和蓄力进度。`M_TrailInk` 用这些值从 `T_TrailUI` 截取图标、数字和中文提示。界面按 16∶9 设计，计时面板最多显示 999 秒。
@@ -186,6 +186,9 @@ python .\Tools\art\trail.py
 python .\Tools\art\scoreboard.py
 python .\Tools\art\species.py
 python .\Tools\art\album.py
+python .\Tools\art\chapter_props.py
+python .\Tools\art\chapters.py
+Invoke-TrailBuild bake_species @('-Garden','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild bake_species @('-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild bake @('-Trail','-RefreshMeshes','-NullRHI')
 Invoke-TrailBuild trail_materials @('-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
@@ -195,7 +198,7 @@ Invoke-TrailBuild trail_stage @('-Restage','-AllowCommandletRendering','-RenderO
 
 `-Restage` 会移除并重建带 ButterflyTrail 标签的演示对象。手动布置的物体不要沿用这个标签。只改 UI 时，按需要重画 scoreboard 或 album 图集后在材质步骤额外传入 `-UIOnly` 即可。
 
-以下两次测试会自动退出。第一轮以模拟按键测试短扑、蓄力、撞石、撞钟楼、惊飞和重开。第二轮让小猫自动追踪目标，检查完整路线。查看 `Saved/Logs` 日志，第二轮应出现六条 `TRAIL CAUGHT` 和一条 `TRAIL WON`，随后出现 `TRAIL RESET`。在 `Saved/Screenshots/WindowsEditor` 里检查计分、提示和重开后的画面。正常游玩无需这些参数。
+以下两次测试使用经典六蝶路线并自动退出。第一轮以模拟按键测试短扑、蓄力、撞石、撞钟楼、惊飞和重开。第二轮让小猫自动追踪目标，检查完整路线。查看 `Saved/Logs` 日志，第二轮应出现六条 `TRAIL CAUGHT` 和一条 `TRAIL WON`，随后出现 `TRAIL RESET`。在 `Saved/Screenshots/WindowsEditor` 里检查计分、提示和重开后的画面。正常游玩无需这些参数。
 
 ~~~powershell
 $gameArgs = @('-game','-RenderOffscreen','-windowed','-ResX=1600','-ResY=900',
@@ -295,13 +298,16 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 
 ### 重建和测试
 
-在工程副本中使用第 11 节的 PowerShell 函数。已导入橘白猫素材的工程可以按以下顺序更新。仅调整手感可只重跑 catpawn 步骤。
+首次从零重建时也请执行第 15 节的花丛和手账资源步骤，再运行 `catpawn`。在工程副本中使用第 11 节的 PowerShell 函数。已导入橘白猫素材的工程可以按以下顺序更新。仅调整手感可只重跑 catpawn 步骤。
 
 ~~~powershell
 python .\Tools\art\hunt_rocks.py
 python .\Tools\art\scoreboard.py
 python .\Tools\art\species.py
 python .\Tools\art\album.py
+python .\Tools\art\chapter_props.py
+python .\Tools\art\chapters.py
+Invoke-TrailBuild bake_species @('-Garden','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild bake_species @('-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild hunt_field @('-Trail','-Hunt','-RefreshMeshes','-AllowCommandletRendering','-RenderOffscreen')
 Invoke-TrailBuild trail_materials @('-UIOnly','-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
@@ -336,16 +342,16 @@ Invoke-TrailBuild catpawn @('-NullRHI')
 
 ### 打开、翻页和贴上标本
 
-1. `Tools/field_notes.py` 生成 `BP_FieldNotes` 存档类和 `BP_Kitten` 的阅读逻辑。`TagCount` 只统计本局，`FoundCount` 保存历史最多收录数量。当前路线依次解锁，前 N 页即为已收录的品种。若将来允许任意顺序捕捉，需要改存品种 ID 集合。
+1. `Tools/field_notes.py` 生成 `BP_FieldNotes` 存档类和 `BP_Kitten` 的阅读逻辑。`TagCount` 只统计本局，`Page0` 至 `Page5` 分别记录已捕获的品种，`FoundCount` 只显示总数。旧版存档自动将前 N 个编号转换为已收录。
 2. 每次第一次捕获某个品种，蓝图写入 `WindbellFieldNotes` 存档槽，通过 `MPC_Chase.NewEntry` 显示提示，打开时定位到刚捕获的蝴蝶。按 B 取消当前蓄力，暂停追逐与本局计时。图鉴继续接收按键和动画时间。A、D 或左右键只在翻页结束后开始下一次翻页，不会翻过首尾页。
-3. `Album` 向材质传入打开进度、当前页和收录数，`Leaf` 传入方向、翻页进度和贴纸进度。`Tools/album_hud.py` 将纸面、图文和动画分层合成到 `M_TrailInk`。打开约 0.24 秒。翻页约 0.8 秒，`Page.rml` 的 32 帧纸张动画沿书脊镜像即可反向播放。在纸张盖住两边的第 3 和第 28 帧分别切换内容。
+3. `Album` 向材质传入打开进度、当前页、收录数和用六位二进制数字记录的解锁状态，`Leaf` 传入方向、翻页进度和贴纸进度。`Tools/album_hud.py` 将纸面、图文和动画分层合成到 `M_TrailInk`。打开约 0.24 秒。翻页约 0.8 秒，`Page.rml` 的 32 帧纸张动画沿书脊镜像即可反向播放。在纸张盖住两边的第 3 和第 28 帧分别切换内容。
 4. 翻页结束后，用 `Spark.rml` 的 1 秒时间轴播放贴纸滑入、触纸回弹和星光。Rive CLI 离线采样的 `StickerMotion.json` 记录位置、角度和双轴缩放。材质给六张不同标本套用同一段运动。按空格重播。未收录的页保留深色剪影、问号和右页线索，不播放贴纸。
 
 修改 Rive 动画后先按 [Rive 重建说明](Tools/rive/README.md) 重新采样，再执行第 13 节的 `trail_materials` 命令。只改飞行参数或按键时仅需重建 `catpawn`。只改图鉴文字时运行 `python .\Tools\art\album.py` 后重新导入 UI 贴图。
 
 ### 独立存档回归测试
 
-下面的命令使用第 11 节的 `$editor`、`$project` 和 `$gameArgs`。第一个测试预留 75 秒用于追逐和逐页翻阅。测试槽为 `WindbellFieldNotes_Automation`，不会覆盖玩家的 `WindbellFieldNotes`。按顺序运行可以对比收录前后。
+下面的命令使用第 11 节的 `$editor`、`$project` 和 `$gameArgs`。第二个测试预留 75 秒用于追逐和逐页翻阅。测试槽为 `WindbellFieldNotes_Automation`，不会覆盖玩家的 `WindbellFieldNotes`。按顺序运行可以对比收录前后。
 
 ~~~powershell
 & $editor $project @gameArgs -FreshGuide -log=EmptyNotes.log
@@ -355,3 +361,49 @@ $notesArgs = @($gameArgs | Where-Object { $_ -notlike '-benchmarkseconds=*' }) +
 ~~~
 
 空白测试应显示问号，第一页向前翻和未收录页的空格都应无效。完整路线应有六次 `NOTES DISCOVERED` 和六次 `NOTES SAVED`，随后依次检查翻页、贴纸重播和重开。重新启动后 `NOTES LOADED` 的下一行为 `6.0`，本局计分仍从 0 开始。
+
+## 15　用同一座村庄制作五种关卡
+
+[选关地图](Preview/ChapterMap.png) · [空中伸爪实录](Preview/AirHunter.mp4) · [完美捕获](Preview/PerfectClaw.png) · [赶蝶授粉](Preview/FlowerDrive.png) · [结算明信片](Preview/ChapterResult.png)
+
+### 出发、游玩与结算
+
+`PlayCat.cmd` 默认从第一章地图开始。五个关卡都使用 `L_ButterflyTrail`。`BP_Kitten.MenuMode` 的 1、0、2 分别对应选关、游玩和结算。`Pick` 是地图上选中的地点，按 Enter 才会写入当前 `Stage`。关卡内按 M 返回手账，重进时从起点再出发。翻阅图鉴会暂停关卡和选关输入。命令行参数 `-Classic` 进入第 11 至 14 节所述的六蝶连续路线。
+
+- `Tools/chapters.py` 中的 `OUTINGS` 包含小猫出生点、各只蝴蝶的品种编号与坐标、挑战时限。`complete()` 判断两项独立的额外目标。通关必得一星，完成额外目标各奖励一星。保存每关单次最高星数，重复游玩不会减少历史记录。
+- `Tools/flock.py` 为每只蝴蝶建立独立场景组件，分别管理身体、左右翼、锚点、飞行相位、警戒、进食、逃跑方向和任务状态。当前蓝图预留三个位置，使用同一只小猫的事件图驱动。导航和伸爪选择最近的有效目标。捕获一只时只移除该只，另外两只继续活动。`flight.py` 提供各品种的运动曲线和捕获范围。
+- 第一、二关的蝴蝶围绕花丛活动，采蜜时飞行范围缩小、拍翅变慢。冲刺容易惊动蝴蝶，草丛能掩护放慢脚步的小猫。第二关还要求在蝴蝶采蜜时按住 Ctrl 挥爪。扑空会惊动附近的蝴蝶。
+- 第三关需要起跳后再按一次空格。前 0.19 秒内爪尖判定向前多伸 15 cm，水平和竖直范围分别增加 24 cm 和 18 cm。出爪后约 0.105 秒内命中会出现完美捕获特写，回满专注，并在近景上叠加纸屑与星光。保持蓄力时按鼠标右键可以取消。
+- 第四关沿用第 13 节的屋面支撑与高度判断。空中只附加侧向速度，最大 120 cm/s。每帧把修正后的落点送回原有高度查询，拒绝落入河水、越过边界或高度相差超过 14 cm 的修正。落地后 0.45 秒内按住空格，下一跳以 1.5 倍速度蓄力，落地才计入连续跳跃。
+- 第五关将捕捉换成授粉。冲到距离蝴蝶 178 cm 以内时，检查跑动方向，以及从小猫指向蝴蝶的向量和花圃方向的夹角。位置合适的蝴蝶会沿弧线飞入花圃并停留，抵达才得分。错误方向会引起暂时逃逸。此关不会将授粉误记为捕获。
+- 按住 Q 时，追逐模拟步长缩小到 35%，成绩仍按实际经过时间计时。屏幕突出最近的目标，三个闪点按短期速度估计未来 0.09、0.18、0.27 秒的位置。蝴蝶转向时预测会变化。专注耗尽后松开再按，草丛中恢复较快。
+
+### 关卡美术与手账动效
+
+`Tools/art/chapter_props.py` 制作高草、暖色蜜源和预测闪点。`Tools/art/chapters.py` 绘制 4096 × 4096 的手账图集，地图点位、五张插图、挑战文字与结算复用同一套元素。修改关卡数据时同步核对插图及提示，特别是时间和额外挑战。`Tools/chapter_hud.py` 把 `Chapter`、`Marks`、`Rewards`、`Instinct`、`Track` 中的游戏状态合成到 `M_TrailInk`。选关爪印和星章的两条 Rive 时间轴共用 `T_ChapterMotion`。星章按 0.18 秒间隔出现。具体导出方法见 [Rive 重建步骤](Tools/rive/README.md)。
+
+`BP_FieldNotes` 在原存档槽中保存六个品种和五关最高星数。旧存档首次读取按原来的解锁顺序初始化，后续任意顺序捕获均独立记录。`Album.w` 把六个品种的状态打包传给手账。新收录弹出时，提示显示刚捕到的品种，等提示结束才切换到下一个目标。
+
+### 重建与验证
+
+以下命令供制作时使用。沿用第 11 节的 PowerShell 函数和已经有猫咪、场景及图鉴的工程副本。仅调整动作或蝴蝶逻辑时，运行最后一条蓝图命令即可。
+
+~~~powershell
+python .\Tools\art\chapter_props.py
+python .\Tools\art\chapters.py
+Invoke-TrailBuild bake_species @('-Garden','-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild trail_materials @('-UIOnly','-ArtUpdate','-AllowCommandletRendering','-RenderOffscreen')
+Invoke-TrailBuild catpawn @('-NullRHI')
+~~~
+
+`-ChapterKeys` 模拟按键，涵盖选关、专注、取消、空中伸爪、连续着陆、开合图鉴与两个方向的驱赶。`-ChapterTest` 用自动控制器按正常命中规则连续玩五关。`-ChapterRead` 在新进程中读回图鉴与总星数。三个测试都与玩家存档隔离，测试存档槽为 `WindbellChapters_Automation`。测试不要求在玩家存档上预先开关卡。
+
+~~~powershell
+$chapterArgs = @($gameArgs | Where-Object { $_ -notlike '-benchmarkseconds=*' }) + '-benchmarkseconds=125'
+& $editor $project @chapterArgs -ChapterKeys -log=Keys.log
+& $editor $project @chapterArgs -ChapterTest -log=FiveTrails.log
+& $editor $project @chapterArgs -ChapterRead -log=Reload.log
+python .\Tools\verify_chapters.py .\Saved\Logs\Keys.log .\Saved\Logs\FiveTrails.log .\Saved\Logs\Reload.log
+~~~
+
+检查日志中的五条 `CHAPTER WON`、三条 `GARDEN POLLINATED` 和 `TOTAL STARS` 后的总数。分别检查 `Saved/Screenshots/WindowsEditor` 里的选关、结算和图鉴画面。

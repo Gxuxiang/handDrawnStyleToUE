@@ -1,12 +1,13 @@
 """Compile the shared art footprints, gameplay hints and reproducible keyboard checks."""
 from art.hunt_rocks import ROCKS, ORCHARD
 import unreal as u
+import chapters
 
 def members(bp):
     B=u.BlueprintEditorLibrary
     B.compile_blueprint(bp)
     defaults=u.get_default_object(B.generated_class(bp))
-    for typ,names in [('string','NoteSlot'),('bool','BookHeld PasteHeld NextHeld BackHeld Reading Trial Tour FreshGuide Winding BlockX BlockY Mounted TestKeys'),
+    for typ,names in [('double',chapters.FLAGS+' '+chapters.DBLS+' '+chapters.slot_fields()), ('bool',chapters.BOOL),('string','NoteSlot'),('bool','BookHeld PasteHeld NextHeld BackHeld Reading Trial Tour FreshGuide Winding BlockX BlockY Mounted TestKeys'),
                       ('double','SimClock FlightTime VisibleSpecies FoundCount EntryNotice Sheet BookAlpha Direction TurnPct PastePct AimX AimY HoldTime StunLeft PawLeft PawSide Alarm FrightLock CandidateX CandidateY '
                                 'FlyZ BurstZ StandZ StartZ LandZ AimZ Lift StepZ SurfaceZ FallSpeed '
                                 'CameraFloor ShotLeft ShakeLeft RouteX RouteY RouteHint StampTime AimEndX AimEndY')]:
@@ -95,7 +96,8 @@ def route():
     (set `self.StepZ` {h}.0)
     (set `self.RouteHint` {i}.0))
 """
-    return out
+    # A rooftop objective belongs to a butterfly, even when caught in reverse order.
+    return out.replace('(`self.TagCount`)','routeId')
 
 def solve():
     return f"""
@@ -166,8 +168,8 @@ def keyboard(leap=False,roof=False):
     if roof:
         # Cross the bridge, land on the rail, the mailbox and the tiles, then walk uphill.
         commands=[.9,'+D','+LeftShift',2.55,'-D','-LeftShift',.22,'Shot',
-                  '+SpaceBar','+S',.24,'-SpaceBar','-S',.81,'Shot',
-                  '+SpaceBar','+W',.77,'-SpaceBar','-W',.86,'Shot',
+                  '+SpaceBar','+S',.24,'-SpaceBar','-S',1.08,'Shot',
+                  '+SpaceBar','+W',.77,'-SpaceBar','-W',1.08,'Shot',
                   '+SpaceBar','+W',.07,'-SpaceBar','-W',.82,'Shot',
                   '+A',1.22,'-A',.42,'Shot',.28,'+S',1.71,'-S',.23,'Shot',.28,'Quit']
     out=[]

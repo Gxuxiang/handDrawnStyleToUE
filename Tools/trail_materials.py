@@ -13,7 +13,7 @@ if not lib.does_asset_exist(path):
 m=lib.load_asset(path)
 vectors=list(m.get_editor_property('vector_parameters'))
 scalars=list(m.get_editor_property('scalar_parameters'))
-for name in ['Trajectory','Album','Leaf']:
+for name in ['Trajectory','Album','Leaf','Chapter','Marks','Rewards','Instinct','Track','Sight']:
     if not any(str(c.get_editor_property('parameter_name'))==name for c in vectors):
         vectors.append(setp(u.CollectionVectorParameter(),parameter_name=name,default_value=u.LinearColor(0,0,0,0)))
 for name,value in [('StampTime',1.),('NewEntry',0.)]:
@@ -36,7 +36,8 @@ def tex(name,ui=False,source='art'):
     return a
 
 def hud(node):
-    return dict(**album_hud.inputs(node,tex,m,u),
+    return dict(**album_hud.inputs(node,tex,m,u), **chapter_hud.inputs(node,tex,m,u),
+             Sight=node('CollectionParameter',-1400,2450,collection=m,parameter_name='Sight'),
              Badges=node('TextureObject',-1100,840,texture=tex('T_TrailUI',True),sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR),
              Progress=node('CollectionParameter',-1100,1040,collection=m,parameter_name='Progress'),
              Guide=node('CollectionParameter',-1100,1220,collection=m,parameter_name='Guide'),
@@ -71,13 +72,29 @@ def rive_sheet(name,center,diameter,frame):
 """
 
 ui="""
-if(Guide.z>.5 && Album.x<=.001){
+if(Guide.z>.5 && Album.x<=.001 && Chapter.x<.5){
+    bool classic=Chapter.y<.5;
+    if(Instinct.y>.5 && Sight.w<.5 && Chapter.y>.5){
+        float2 d=v-.5;
+        float l=dot(col,float3(.26,.62,.12));
+        float2 target=float2(.5+Sight.x/1480.,.5548-(.5795*Sight.y+.9128*Sight.z)/900.);
+        float r=length((v-target)*float2(1600,900));
+        float clear=1.-smoothstep(50.,118.,r);
+        float3 shade=lerp(col,l*float3(.88,1.,1.08),.47)*(1.-smoothstep(.08,.47,dot(d,d))*.33);
+        col=lerp(shade,col*1.12,clear);
+        float2 rv=(v-target)*float2(1600.,900.);
+        float a=atan2(rv.y,rv.x);
+        float dash=smoothstep(.05,.65,cos(14.*a-Clock*1.5));
+        float edge=abs(r-61.-2.*sin(3.*a+Clock*2.)-1.3*cos(5.*a));
+        col=lerp(col,float3(1.,.89,.53),(.36+.63*dash)*(1.-smoothstep(.8,2.6,edge)));
+    }
     float2 px=v*float2(1600,900);
     float points=clamp(round(Progress.x),0.,6.);
     float secs=clamp(floor(Progress.y),0.,999.);
     float hint=clamp(round(Progress.z),0.,21.);
     float pawY=499.3-.9128*Arc.x;
-    bool victory=points>=6.;
+    bool victory=classic && points>=6.;
+    if(classic){
     if(victory){
         col*=float3(.54,.48,.43);
 """+stamp('622,219','666,120','356,462')+"""
@@ -102,8 +119,21 @@ if(Guide.z>.5 && Album.x<=.001){
 """+stamp('(victory?772.:1446.)+22.*digit,victory?508.:39.','620.+n*30.,0','30,42')+"""
     }
     // JOURNAL_BADGE
+    }
+    if(!classic){
+"""+stamp('1334,14','365,0','246,98')+"""
+        [unroll] for(int digit=0;digit<3;digit++){
+            float n=fmod(floor(secs/pow(10.,2.-digit)),10.);
+"""+stamp('1446.+22.*digit,39.','620.+n*30.,0','30,42')+"""
+        }
+    }
     if(!victory){
-"""+stamp('220,807','0,940','1024,84')+stamp('635,19','330.*floor(hint/11.),120.+74.*fmod(hint,11.)','330,74')+"""
+        if(classic){
+"""+stamp('220,807','0,940','1024,84')+"""
+        }
+        if(classic || (Chapter.y==4. && hint>=11.) || hint==6. || hint==14. || hint==21.){
+"""+stamp('635,19','330.*floor(hint/11.),120.+74.*fmod(hint,11.)','330,74')+"""
+        }
         // Guide.z is 0 for portrait, 1 for play and 2..3 during wind-up.
         if(Guide.z>=2.){
             float charge=saturate(Guide.z-2.);
@@ -177,7 +207,8 @@ track=f.code.replace('float2 center=uv+', """
 float focus=1.-smoothstep(65.,147.,length((v-float2(.5,.505))*float2(1600.,900.)));
 float2 center=uv+""").replace('size*Tooth;', 'size*Tooth*(1.-.76*focus);').replace('),Strength);', '),Strength*(1.-.63*focus));')
 if '-AlbumParamsOnly' not in u.SystemLibrary.get_command_line():
-    import album_hud
+    import album_hud,chapter_hud
     ui=album_hud.spread()+ui.replace('// JOURNAL_BADGE',album_hud.gameplay())
+    ui=ui.replace('return max(col,0.);','if(Chapter.y>.5 && Album.x<=.001){'+chapter_hud.render()+'}\nreturn max(col,0.);')
     mat=f.finish('M_TrailInk',hud,track.replace('return max(col,0.);',ui))
 u.log('MEOW materials ready')

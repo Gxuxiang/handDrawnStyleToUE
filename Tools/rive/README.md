@@ -42,3 +42,22 @@ node Tools/rive/album.cjs
 2. 显示 Sticker 下的三个定位点，分别标记中心、局部 X 轴和局部 Y 轴。在 1000 × 910 的实际渲染结果中取三个色块的加权质心，解出位移、转角和两轴缩放，写入 [StickerMotion.json](StickerMotion.json)。每帧五个值依次为 X、Y 像素偏移、顺时针弧度、X 和 Y 缩放。
 
 [sticker_motion.py](sticker_motion.py) 用这组数据在构建 HUD 材质时生成 SM5 可用的分段线性插值。每种 420 × 350 的标本都可以共用同一条 Rive 运动曲线。源文件变更后请重跑对应的烘焙脚本并重建手账材质。
+
+## 旅行地图与关卡结算
+
+[Chapters](Chapters) 包含两块 128 × 128 的 Rive 画板。画板各有一条 40 帧/秒的时间轴，单次播放 0.8 秒。两段动画合用一张 [T_ChapterMotion.png](T_ChapterMotion.png) 透明图集，尺寸为 1024 × 1024，每行 8 格。按行从左到右读取，播完保留末帧。
+
+| 源画板 | 格子编号 | 动效 |
+| --- | --- | --- |
+| [Locator](Chapters/Locator.rml) | 0–31 | 猫爪跳到地图编号上方。朱红蜡笔从爪印旁顺时针画出选中圈，纸边和金星随笔尖依次出现。中心直径 54 像素的区域保持透明，以便显示关卡编号。 |
+| [Laurel](Chapters/Laurel.rml) | 32–63 | 金色星星贴纸带着旋转落下，触纸时压扁、回弹，周围迸出彩色笔触和星光。结算时按获得的星数依次播放。 |
+
+使用与前两节相同的 Rive CLI 和 Node.js 环境，在工程根目录下运行以下命令。
+
+~~~powershell
+rive Tools/rive/Chapters --verify
+rive inspect Tools/rive/Chapters --json
+node Tools/rive/chapters.cjs
+~~~
+
+如果 CLI 未加入 PATH，可以直接传入它的位置，例如 `node Tools/rive/chapters.cjs Saved/RiveWork/rive.exe`。[烘焙脚本](chapters.cjs) 在 `Saved/RiveWork/ChapterBake` 中复制画板，交给 Rive CLI 以 256 × 256 渲染黑底、白底两套帧。恢复透明度并缩小后，脚本会逐帧检查图块边缘、编号留白和起止帧。重绘后需用 `trail_materials.py -UIOnly -ArtUpdate` 在 UE 中重新导入。
