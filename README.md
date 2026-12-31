@@ -10,6 +10,30 @@
 
 ![风铃溪手账选关地图](Preview/ChapterMap.png)
 
+## 跳跃练习场
+
+[观看自由移动、镜头旋转与蹬墙跳实录](Preview/JumpOrbit.mp4) · [墙前、墙顶、墙角与墙后实机对照](Preview/JumpOcclusion.png)
+
+配置好下方的猫咪资产后，双击 [PlayJump.cmd](PlayJump.cmd)，或者在 UE 中打开 `/Game/Leap/L_HopGarden` 播放。[PlayCat.cmd](PlayCat.cmd) 仍然启动原来的五关扑蝶游戏。
+
+**WASD** 或方向键跟随镜头移动，两键组合可以斜走。按住 **Q / E** 向左或向右环绕小猫，松开即停。**R** 重试当前段并重置镜头，**1 / 2 / 3** 随时选段。落到旗台上按 **回车** 继续。练习场不读写扑蝶存档。
+
+每堵石墙单独判断遮挡。镜头到小猫头部、肩背和髋部的 10 条视线中，同一堵墙挡住至少 6 条才会逐渐打开透明区域。猫咪站在墙顶或完全露出来时，墙面立即恢复。尾巴和爪尖不参与判定。
+
+起跳、二段跳和蹬墙跳都用 **空格**。轻按短跳，按住蓄力，用 WASD 调整方向，松开方向键可保留中间角度，松开空格才起跳。蓄满后还能继续瞄准。二段跳和蹬墙跳瞄准时，小猫和蜜蜂的动作会放慢，镜头和瞄准仍按正常速度响应。
+
+| 数字键 | 练习 | 操作 |
+| --- | --- | --- |
+| 1 | 二段跳 | 朝旗台起跳，接近最高点时再次按住空格。慢动作中调整方向和距离，松开空格跃出。每次离地可用一次。 |
+| 2 | 蹬墙跳 | 跳向石墙，前爪触墙时按住空格。默认向墙外反跳，也能斜着瞄准。到对面后重复操作，左右接力登顶。蹬墙不消耗二段跳。 |
+| 3 | 躲蜜蜂 | 黄圈是蜜蜂的警戒区。空中进入圈内会惊动蜜蜂，停留过久会招来追击。直接碰到就会被蛰，短暂失衡后回到本段起点。观察飞行节奏，利用二段跳从上方越过。 |
+
+在练习地图的独立游戏进程里以 `-benchmark -fps=30` 分别运行 `-LeapTest`、`-LeapEdge`、`-LeapFree` 和 `-LeapCover`，将日志依次保存为 `Saved/course.log`、`Saved/edge.log`、`Saved/free.log` 和 `Saved/cover.log`。运行 `python Tools/verify_leap.py Saved/course.log --edge Saved/edge.log --free Saved/free.log --cover Saved/cover.log` 检查通关、蓄力和释放、移动、镜头、蹬墙、蜜蜂及遮挡判定。
+
+用 `-LeapLand -benchmark` 和 `-fps=30`、`-fps=60`、`-fps=240` 分别复现二段跳接右墙、反跳到左侧高台的动作。将三份日志传给上面命令的 `--landing` 参数，可以逐帧核对四只爪子的关节高度和落地回弹。[高台落地实机对比](Preview/JumpLanding.png) 的上排为修复前，下排为修复后。
+
+关卡尺寸和手感参数在 `Tools/leap_layout.py`，玩家蓝图和实机按键测试由 `Tools/leap_play.py` 生成。修改后用本机 Python 依次运行 `Tools/art/leap.py`、`Tools/art/leap_notes.py` 和 `Tools/leap_foley.py`，再用 UE 的 `-run=pythonscript -script=Tools/leap_build.py -AllowCommandletRendering -RenderOffscreen` 重建。单独更新用 `-LeapArt`、`-LeapHUD`、`-LeapPawn` 或 `-LeapMap`。重建地图会替换带有 `LeapPractice` 标签的自动生成物件。
+
 ## 首次配置猫咪资产
 
 **默认扑蝶关卡依赖第三方资产包 Stylized Fantasy Creatures Bundle。仓库不含这个包，请在第一次打开工程前完成导入。** 仓库已提供玩家蓝图、动画蓝图、手绘绒毛材质和游戏关卡。只想看不依赖猫咪的邮差场景，可以直接运行 [PlayDemo.cmd](PlayDemo.cmd)。
